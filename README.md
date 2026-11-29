@@ -39,6 +39,12 @@ pull in on its own).
   instead of making an attempt that is bound to fail.
 - **`classify`**: errors become `quota | network | timeout | availability | config | inference`. Only
   transient kinds are retried (3 tries, backoff).
+- **`sensitive`**: a dispatch-time policy for requests that should never leave the device. It inspects the
+  prompt before it is sent and throws (instead of silently falling back to the cloud), logging the refusal at
+  warn level. [firebase/firebase-js-sdk#10690](https://github.com/firebase/firebase-js-sdk/issues/10690) is
+  this gap; the clean fix (warn-level logging, opt-out) belongs in the SDK.
+- **`budget`**: context compression for the on-device window (~6k tokens). `fit` keeps the head and tail of a
+  long history and marks the omitted middle, so old context survives a small window.
 - **`spans`, `recoveries`, `format`**: a trace of every attempt, labeled `observed` or `inferred`.
 
 ## Beyond stages
@@ -81,14 +87,19 @@ const tasks = runner(store, stages, { lock, ... });
 
 ## Verification status
 
-- Tested (41 tests) against the real `@firebase/ai` 3.1.0 **browser build** with a **simulated** device
+- Tested (106 tests) against the real `@firebase/ai` 3.1.0 **browser build** with a **simulated** device
   (`fakeLanguageModel`) and a stubbed network. The simulated device reports `available`, then fails: stock
   Firebase surfaces the error, Continuum completes via cloud.
+- **Run once on a real device (Gemini Nano).** On a Chrome laptop with real Nano, faults were injected *below*
+  the SDK (a proxy over `window.LanguageModel`), so stock Firebase and Continuum received the exact same
+  device failure. Stock surfaced the error to the page; Continuum probed, routed around it and completed the
+  task. This is the evidence behind the `docs/screenshots/` repeat-board numbers (Firebase 0/20, Continuum
+  20/20 with one device attempt).
 - Cloud error shapes (status codes, retry hints) come from the SDK's own source.
 - Mid-stream failover, offline waiting, stage checkpoints and cross-device takeover are tested against the real SDK
-  or an in-memory server, never against real Gemini Nano. **The Firestore adapter (`continuum/firestore`) compiles
+  or an in-memory server. **The Firestore adapter (`continuum/firestore`) compiles
   but has not run against a real Firestore project.**
-- **Not yet verified:** real Gemini Nano. Real on-device error shapes are unknown, so device errors fall into
+- Real on-device error shapes beyond the injected-fault run are still partly unknown; device errors fall into
   `inference`, which is the safe default. Real-browser IndexedDB and Web Locks are untested.
 - The SDK's Node build never wires up the on-device adapter. Test hybrid mode against the browser build.
 
@@ -105,6 +116,12 @@ from the attempt log, so the picture can only show what Continuum recorded. Keys
 replay, `K` to kill the device, `O` for offline, `B` to open device B. `?auto` runs each scene by itself, `?clean`
 hides the key hints, and `?real` uses the real on-device model (by default the stage simulates one, since its
 point is a device that fails). The shared store in the handoff scene is an in-memory stand-in for Firestore.
+
+`/story.html` is the story page: the whole pitch in one scroll, following the video's arc — the repeat board
+(same 20 requests against a device that says yes and then fails: Firebase 0/20, Continuum 20/20), the five
+complaint receipts (verified issue metadata plus a slot for your own screenshots), live demos of the quota
+wall and the sensitive-input block, the mid-answer failover, the decision log, and the 6k-token window.
+It uses the same simulated device by default; every fault is injected below the SDK so both routes see it.
 
 Both pages simulate the device unless Chrome exposes a real `LanguageModel`, and say so in a banner. Add `?sim`
 to force simulation. For real cloud calls set `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID` and
