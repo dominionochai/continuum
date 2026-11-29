@@ -3,6 +3,7 @@ import { initializeApp } from '@firebase/app';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from '@firebase/app-check';
 import { fakeLanguageModel, health, idbStore, observe, policy, quota, runner, sync, type Remote, type Sim, type Stage } from '../src/index.js';
 import { firebaseGenerate, firebaseWarm } from '../src/firebase.js';
+import type { PolicyDefaults } from '../src/remote.js';
 
 // Build-time VITE_* values, which a global can override at runtime (and tests use, since Vite fixes import.meta.env when it builds).
 const env = { ...(import.meta as any).env, ...(globalThis as any).__CONTINUUM_ENV__ };
@@ -43,6 +44,9 @@ if (!cloudSimulated) {
 }
 export const ai = getAI(app, { backend: new GoogleAIBackend() });
 
+/** Routing-policy knobs from Remote Config when a project is configured; code defaults otherwise (and on any failure). */
+const cfg: Partial<PolicyDefaults> = await (cloudSimulated ? Promise.resolve({}) : import('../src/remote.js').then(m => m.remoteDefaults(app)).catch(() => ({})));
+
 /** `forcedOffline` lets a demo pretend to lose the network; the browser's own online state still counts. */
 export const net = {
   forcedOffline: false,
@@ -51,8 +55,8 @@ export const net = {
 };
 
 export const gen = firebaseGenerate(ai, { deviceTimeoutMs: 20_000 });
-export const h = health((window as any).LanguageModel, { probe: () => gen('device', 'Reply with: ok', { timeoutMs: 5000 }), download: firebaseWarm(ai) });
-export const q = quota();
+export const h = health((window as any).LanguageModel, { ...(cfg.ttlMs ? { ttl: cfg.ttlMs } : {}), probe: () => gen('device', 'Reply with: ok', { timeoutMs: 5000 }), download: firebaseWarm(ai) });
+export const q = quota({ ...(cfg.baseMs ? { base: cfg.baseMs } : {}), ...(cfg.capMs ? { cap: cfg.capMs } : {}) });
 const local = idbStore('continuum-demo');
 
 /**
@@ -79,4 +83,4 @@ const synced = syncOn ? sync(local, lazyRemote, deviceId) : undefined;
 
 export const store = synced?.store ?? local;
 export const tasks = <I>(stages: Stage<I>[]) =>
-  runner(store, stages, { route: policy(h, { quota: q, online: net.online }), network: net, lock: synced?.lock, ...observe(h, q) });
+  runner(store, stages, { route: policy(h, { quota: q, ...(cfg.prefer ? { prefer: cfg.prefer } : {}), online: net.online }), network: net, lock: synced?.lock, ...observe(h, q) });

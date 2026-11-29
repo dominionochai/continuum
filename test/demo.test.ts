@@ -81,8 +81,8 @@ it('runs the benchmark from the page and says whether it was simulated', async (
 it('no device API but a real Firebase project: runs on the cloud, and shows that ONLY_ON_DEVICE silently leaves the device', async () => {
   (globalThis as any).__CONTINUUM_ENV__ = { VITE_FIREBASE_PROJECT_ID: 'p' };
   let requests = 0;
-  globalThis.fetch = async () => (
-    requests++,
+  globalThis.fetch = async url => (
+    String(url).includes('generateContent') && requests++,
     new Response(JSON.stringify({ candidates: [{ index: 0, finishReason: 'STOP', content: { role: 'model', parts: [{ text: 'cloud answer' }] } }] }))
   );
   try {

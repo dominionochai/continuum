@@ -45,6 +45,10 @@ pull in on its own).
   this gap; the clean fix (warn-level logging, opt-out) belongs in the SDK.
 - **`budget`**: context compression for the on-device window (~6k tokens). `fit` keeps the head and tail of a
   long history and marks the omitted middle, so old context survives a small window.
+- **`continuum/remote`**: routing-policy defaults from Firebase Remote Config (`continuumPrefer`,
+  `continuumHealthTtlMs`, `continuumQuotaBaseMs`, `continuumQuotaCapMs`), so policy is tunable without shipping an
+  SDK update. Missing keys and failed fetches fall back to the code defaults. Not yet exercised against a real
+  Remote Config project.
 - **`spans`, `recoveries`, `format`**: a trace of every attempt, labeled `observed` or `inferred`.
 
 ## Beyond stages
@@ -87,7 +91,7 @@ const tasks = runner(store, stages, { lock, ... });
 
 ## Verification status
 
-- Tested (106 tests) against the real `@firebase/ai` 3.1.0 **browser build** with a **simulated** device
+- Tested (109 tests) against the real `@firebase/ai` 3.1.0 **browser build** with a **simulated** device
   (`fakeLanguageModel`) and a stubbed network. The simulated device reports `available`, then fails: stock
   Firebase surfaces the error, Continuum completes via cloud.
 - **Run once on a real device (Gemini Nano).** On a Chrome laptop with real Nano, faults were injected *below*
