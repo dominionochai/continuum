@@ -99,6 +99,13 @@ a cursor saved inside the stage), streams the summary (continued on the cloud if
 polishes the wording on the cloud (a cloud-only stage: offline, it waits and finishes by itself). Close the page
 mid-task and it picks up where it stopped. `/compare.html` runs stock Firebase and Continuum side by side.
 
+`/stage.html` is the presenter page for the video: six scenes (a failing device, a device dying mid-answer, a
+dropped network, a handoff to another device, the log, the results), each drawn as lanes on one shared time axis
+from the attempt log, so the picture can only show what Continuum recorded. Keys: `1`-`6` or the arrows to move, `R` to
+replay, `K` to kill the device, `O` for offline, `B` to open device B. `?auto` runs each scene by itself, `?clean`
+hides the key hints, and `?real` uses the real on-device model (by default the stage simulates one, since its
+point is a device that fails). The shared store in the handoff scene is an in-memory stand-in for Firestore.
+
 Both pages simulate the device unless Chrome exposes a real `LanguageModel`, and say so in a banner. Add `?sim`
 to force simulation. For real cloud calls set `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID` and
 `VITE_FIREBASE_APP_ID`. Firebase AI Logic requires App Check: set `VITE_APPCHECK_DEBUG=1` for local development

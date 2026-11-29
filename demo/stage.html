@@ -1,0 +1,94 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Continuum</title>
+<style>
+  :root {
+    --paper: #F4F6F6; --ink: #101418; --kept: #0B6E4F; --lost: #B3261E; --quiet: #66707A; --rule: #D5DADD;
+    font-family: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5;
+    color: var(--ink); font-variant-numeric: tabular-nums;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 40px 28px; }
+
+  header { display: flex; align-items: baseline; gap: 32px; padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
+  .brand { font-weight: 600; font-size: 18px; letter-spacing: -.01em; }
+  nav { display: flex; gap: 22px; }
+  nav button { font: inherit; font-size: 15px; padding: 2px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--quiet); cursor: pointer; }
+  nav button:hover { color: var(--ink); }
+  nav button.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 500; }
+  .right { margin-left: auto; display: flex; gap: 22px; align-items: center; font-size: 14px; color: var(--quiet); }
+  #banner { max-width: 440px; text-align: right; }
+  #net { white-space: nowrap; }
+  #net::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--kept); }
+  #net.off::before { background: var(--lost); }
+
+  h1 { margin: 34px 0 8px; max-width: 21em; font-size: clamp(28px, 3.3vw, 46px); line-height: 1.1; font-weight: 600; letter-spacing: -.025em; text-wrap: balance; }
+  h2 { margin: 0 0 10px; font-size: 16px; font-weight: 600; }
+  #fault { margin: 0 0 30px; max-width: 46em; color: var(--quiet); }
+
+  .lanes { display: grid; gap: 24px; }
+  .lane { display: grid; grid-template-columns: 150px 1fr; column-gap: 20px; row-gap: 6px; }
+  .who { font-weight: 600; line-height: 36px; }
+  .track { position: relative; height: 36px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  .seg { position: absolute; top: 0; bottom: 0; min-width: 3px; display: flex; align-items: center; overflow: hidden; font-style: normal; font-size: 12px; border-radius: 2px; }
+  .seg b { padding: 0 8px; font-weight: 500; white-space: nowrap; }
+  .seg.kept { background: var(--kept); color: #fff; }
+  .seg.lost { min-width: 5px; background: var(--lost); color: #fff; }
+  .seg.live { outline: 1.5px solid var(--ink); outline-offset: -1.5px; }
+  .seg.wait, .seg.inferred { outline: 1.5px solid var(--ink); outline-offset: -1.5px; background: repeating-linear-gradient(135deg, var(--ink) 0 2px, transparent 2px 7px); }
+  .seg.inferred { outline: 1.5px dashed var(--quiet); background: repeating-linear-gradient(135deg, var(--quiet) 0 2px, transparent 2px 7px); }
+  .seg.wait b, .seg.inferred b { padding: 0 5px; background: var(--paper); }
+  .note { grid-column: 2; min-height: 1.5em; color: var(--quiet); font-size: 15px; }
+  .axis { display: grid; grid-template-columns: 150px 1fr; column-gap: 20px; }
+  .ticks { position: relative; height: 18px; color: var(--quiet); font-size: 12px; }
+  .ticks span { position: absolute; transform: translateX(-50%); }
+  .ticks span:first-child { transform: none; }
+
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-bottom: 32px; }
+  .stream { min-height: 9.5em; max-width: 34em; font-size: 19px; line-height: 1.55; }
+  .cut { display: inline-block; width: 3px; height: 1.1em; margin: 0 5px; vertical-align: text-bottom; background: var(--lost); }
+  .by-cloud { color: var(--kept); font-weight: 500; }
+  .status { margin: 10px 0 0; font-weight: 500; min-height: 1.5em; }
+  .status.ok { color: var(--kept); } .status.bad { color: var(--lost); }
+
+  .cols { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 56px; }
+  .kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 14px; margin: 0 0 28px; }
+  .kv dt { color: var(--quiet); } .kv dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+  .log h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+  .log section { margin-bottom: 22px; }
+  .logline { display: grid; grid-template-columns: 64px 84px 60px 1fr 20px; gap: 12px; padding: 3px 0; border-top: 1px solid var(--rule); font: 400 13px/1.6 'IBM Plex Mono', ui-monospace, monospace; }
+  .logline:first-of-type { border-top: 0; }
+  .logline .t, .logline .src { color: var(--quiet); }
+
+  table.res { border-collapse: collapse; width: 100%; max-width: 760px; }
+  table.res th { text-align: left; padding: 0 0 10px; font-weight: 600; }
+  table.res td { padding: 14px 0; border-top: 1px solid var(--rule); font-size: 24px; font-weight: 500; letter-spacing: -.01em; }
+  table.res td:first-child { font-size: 16px; font-weight: 400; color: var(--quiet); width: 36%; }
+  pre.code { margin: 36px 0 0; padding: 14px 18px; max-width: 760px; background: #fff; border: 1px solid var(--rule); font: 400 13px/1.7 'IBM Plex Mono', ui-monospace, monospace; white-space: pre-wrap; }
+  pre.code i { font-style: normal; color: var(--quiet); }
+  .repo { margin: 10px 0 0; font-weight: 500; }
+
+  footer { display: flex; justify-content: space-between; gap: 24px; margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--rule); color: var(--quiet); font-size: 13px; }
+  #note { max-width: 62em; }
+  #keys { display: flex; gap: 18px; white-space: nowrap; }
+  kbd { margin-right: 6px; padding: 0 6px; font: inherit; font-weight: 500; color: var(--ink); background: #fff; border: 1px solid var(--rule); border-radius: 3px; }
+  body.clean #keys { visibility: hidden; }
+  @media (max-width: 900px) { .wrap { padding: 16px 20px; } .pair, .cols { grid-template-columns: 1fr; gap: 24px; } .lane, .axis { grid-template-columns: 96px 1fr; column-gap: 12px; } header { flex-wrap: wrap; gap: 12px 22px; } .right { margin-left: 0; } }
+</style>
+<div class="wrap">
+  <header>
+    <div class="brand">Continuum</div>
+    <nav id="nav"></nav>
+    <div class="right"><span id="banner"></span><span id="net">Online</span></div>
+  </header>
+  <h1 id="head"></h1>
+  <p id="fault"></p>
+  <main id="stage"></main>
+  <footer><div id="note"></div><div id="keys"></div></footer>
+</div>
+<!-- The stage is about a device that fails, so it simulates one unless opened with ?real on a machine whose model works. -->
+<script>window.__CONTINUUM_SIM_DEFAULT__ = true;</script>
+<script type="module" src="./stage.ts"></script>

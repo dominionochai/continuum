@@ -26,18 +26,17 @@ device only, and must be described that way.
 Not needed for the hackathon: publishing to npm, a real-device run, a Firebase CLI login.
 
 ## Video, 3 minutes or less
-Real = real browser and real cloud. Simulated = the device is a stand-in (`?sim`); say "simulated" out loud.
-1. Problem, 20s: the three SDK behaviors in one breath (verified in the SDK source).
-2. The leak, 30s, real: compare page in Firefox or Safari (no Prompt API). Stock `ONLY_ON_DEVICE`: "served by
-   in_cloud, the prompt left this device". Continuum: it refuses and sends nothing.
-3. Digest, 30s, real: Chrome, "Use a sample", "Summarize". Everything runs on the cloud on a machine without a
-   model, and the chips say so.
-4. Reload mid-task, 30s, real: tick "Slow down", summarize, reload after the first section. It resumes.
-5. Failover, 25s, simulated device: add `?sim`, pick "die-midstream", summarize. The summary starts on the device
-   and the cloud finishes it. The page says so.
-6. Offline, 25s, simulated device: with `?sim` and the device on "ok", tick "Pretend to be offline". The summary
-   is ready, polishing waits. Untick: it finishes. (With no working device, offline stops everything: nothing can run.)
-7. Another device, 20s, real (needs steps 1-5 above and `VITE_SYNC=1`): copy the link, open it on a phone.
+Record the stage page (`/stage.html`) at 1920 by 1080, with `?clean`. The device on it is simulated unless you open it
+with `?real` on a machine whose model works, and the header says so: say "simulated" out loud. The cloud is real once
+the Firebase values are in.
+1. Problem, 20s, voice only: the three SDK behaviors in one breath (verified in the SDK source).
+2. Repeat, 35s: "the device passes its health check, then rejects every request". Stock: 0 of 20. Continuum: 20 of 20.
+3. Failover, 40s: press `K` mid-answer. Stock stops at the red cut. Continuum finishes in green from the same word.
+4. Offline, 35s: press `O` mid-task, then `O` again. Stock loses the task. Continuum waits, hatched, and resumes.
+5. Handoff, 35s: `K` closes device A, `B` opens device B. B takes over from A's checkpoint.
+6. Log and results, 20s: observed vs inferred, then the table.
+7. Real, no device needed, 20s: the Digest page in Firefox or Safari, or the compare page's privacy section
+   (`ONLY_ON_DEVICE` silently using the cloud). This is the one beat that needs no simulated device.
 8. Close, 10s: repo, license, link.
 
 ## Claims

@@ -11,7 +11,8 @@ const hasConfig = !!env.VITE_FIREBASE_PROJECT_ID;
 /** True when this browser has no Prompt API at all (checked before any stand-in is installed). */
 export const noDeviceApi = !('LanguageModel' in window);
 /** The device is simulated on request (?sim), or when there is neither a device nor a Firebase project to test with. */
-export const deviceSimulated = new URLSearchParams(location.search).has('sim') || (noDeviceApi && !hasConfig);
+const query = new URLSearchParams(location.search);
+export const deviceSimulated = query.has('sim') || (noDeviceApi && !hasConfig) || (!!(globalThis as any).__CONTINUUM_SIM_DEFAULT__ && !query.has('real'));
 /** The cloud is stubbed only when no Firebase project is configured. Otherwise every cloud call is real. */
 export const cloudSimulated = !hasConfig;
 export const simulated = deviceSimulated || cloudSimulated;

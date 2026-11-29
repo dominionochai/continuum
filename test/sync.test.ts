@@ -84,3 +84,11 @@ it('offline, the device carries on alone', async () => {
   expect(await runner(s.store, [['a', async () => 1]], { lock: s.lock }).run('t')).toEqual({ a: 1 });
   expect((await s.store.get('t'))!.log.length).toBeGreaterThan(0);
 });
+
+it('takes the same-device lock from the caller, so two devices can share one page', async () => {
+  const srv = server(), seen: string[] = [];
+  const own = <T,>(id: string, fn: () => Promise<T>) => (seen.push(id), fn());
+  const a = sync(local(), srv, 'A', { ...fast, lock: own });
+  await runner(a.store, [['a', async () => 1]], { lock: a.lock }).run('t');
+  expect(seen).toEqual(['t']);
+});
