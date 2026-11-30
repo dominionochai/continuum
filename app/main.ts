@@ -90,3 +90,9 @@ $('copy-cfg').onclick = async () => {
   $('copy-cfg').textContent = 'Copied';
   setTimeout(() => { $('copy-cfg').textContent = 'Copy config'; }, 1500);
 };
+
+$('copy-code').onclick = async () => {
+  await navigator.clipboard.writeText($('code').textContent ?? '');
+  $('copy-code').textContent = 'Copied';
+  setTimeout(() => { $('copy-code').textContent = 'Copy code'; }, 1500);
+};

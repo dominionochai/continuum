@@ -26,8 +26,8 @@ All inference goes through Firebase AI Logic, including Continuum's health probe
 (`initializeDeviceModel`). The only code that calls Chrome's `LanguageModel` directly is `capture/`, a standalone
 measurement kit that is not part of the app.
 
-Install the `firebase` package alongside Continuum (Google's types for `@firebase/ai` need a package it does not
-pull in on its own).
+Install: `npm install github:dominionochai/continuum` (a `prepare` script builds `dist/`), plus the `firebase`
+package alongside it (Google's types for `@firebase/ai` need a package it does not pull in on its own).
 
 ## What each part does
 
@@ -131,14 +131,18 @@ const tasks = runner(store, stages, { lock, ... });
 
 ## The app
 
-`app/` is the working prototype — one page, and the front door: paste your own task and it runs twice, once as
-stock Firebase ships it (`PREFER_ON_DEVICE`, one shot) and once through Continuum (the same pipeline as three
-checkpointed stages, routed per attempt). The fault panel breaks the device (crash, hang, die mid-answer, lie
-about availability) or the cloud (offline, 429 quota wall) while you run; the faults sit below the SDK, so both
-routes always see the same conditions. The trace card shows every routing decision from Continuum's log.
+Continuum is infrastructure: an npm package that wraps Firebase AI Logic, plus an MCP server so it can be
+driven from Claude or any MCP client. `app/` is the one-page front door for both:
 
-The same page is the entry point for the [MCP server](#mcp-server): it explains how to connect Continuum to
-Claude or any MCP client and carries the config to copy.
+- **Use it via Claude** (the real interface): the page explains how to run `npm run mcp` and connect any MCP
+  client — real multi-stage tasks, faults mid-run, resume, logs. The checkpointing, health memory and routing
+  are the real library code.
+- **Feel it live** (the 30-second proof): the same library running in the browser. Paste any task; it runs
+twice, once as stock Firebase ships it (`PREFER_ON_DEVICE`, one shot) and once through Continuum (the same
+pipeline as three checkpointed stages, routed per attempt). The fault panel breaks the device (crash, hang,
+die mid-answer, lie about availability) or the cloud (offline, 429 quota wall) while you run; the faults sit
+below the SDK, so both routes always see the same conditions. The trace card shows every routing decision
+from Continuum's log.
 
 `npm run app` serves it locally; `npm run app:build` writes `app/dist/` for static hosting (Vercel, Pages).
 
