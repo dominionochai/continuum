@@ -35,8 +35,8 @@
     "check": "tsc --noEmit",
     "test": "vitest run",
     "prepack": "rm -rf dist && npm run build",
-    "demo": "vite demo",
-    "demo:build": "vite build demo --base ./ --emptyOutDir",
+    "app": "vite app",
+    "app:build": "vite build app --base ./ --emptyOutDir",
     "mcp": "npm run -s build && node mcp/server.mjs",
     "analyze": "npm run -s build && node capture/analyze.mjs"
   },
