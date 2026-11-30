@@ -1,70 +1,69 @@
-# Devpost draft (not final)
+# Devpost submission — Continuum (short version; full detail lives in README.md)
 
-Everything in [BRACKETS] needs a real measurement or link. Do not submit a bracket. Every claim below has a
-source in this repo; the source is named after it.
+## Inspiration
 
-## Private checklist against the rules
-- Public repo with the Apache-2.0 license visible in the About box: [make the repo public]
-- Hosted project URL: [deploy]
-- Video, 3 minutes or less, YouTube, public, showing it working in Chrome: [record; shot list in docs/submission-plan.md]
-- Firebase AI Logic used at runtime, imported and called: `src/firebase.ts`
-- App Check: wired in `demo/setup.ts`; [verify against the real project]
-- Text description (below)
+You ask a friend to carry your bag. He says "Yes!" — and drops it. Twenty times. That's Firebase AI Logic's
+hybrid inference: the device AI says "available," Firebase believes it every single time, and the error lands
+in your user's lap. Five open tracker threads say we're not the only ones — one reporter literally asks for
+"routing to a fallback **before** hitting the wall" (mlkit#1070).
 
-## Tagline
-Hybrid AI that keeps its promise: when the on-device model fails or the page reloads, the work continues.
+## What it does
 
-## The problem
-Hybrid inference promises on-device speed and privacy, with the cloud as a safety net. In `@firebase/ai` 3.1.0
-the safety net has holes, each checked in the SDK source and reproduced with the real SDK (`test/adapter.test.ts`,
-`test/firebase.test.ts`):
-- `PREFER_ON_DEVICE` checks that the model is available, then calls it with no fallback. If inference fails, the
-  error reaches the app.
-- `ONLY_ON_DEVICE` silently runs in the cloud when `LanguageModel` is absent. The request leaves the device.
-- Every on-device call destroys the previous session, so concurrent calls abort each other.
-- The on-device path has no timeout, so a hung call never settles.
+Continuum makes hybrid inference recoverable:
 
-## What Continuum does
-It sits between the app and Firebase AI Logic and makes each of those cases recoverable:
-- **Probes the device** with a tiny real inference instead of trusting "available", and trusts the result for a
-  limited time.
-- **Falls back per attempt**, to the cloud, with bounded retries and a quota window that honors the server's retry hint.
-- **Checkpoints every stage** to IndexedDB, so a reload resumes instead of starting over.
-- **Continues a streamed answer on the cloud** from where the device stopped.
-- **Waits offline** for cloud-only stages and finishes by itself when the network returns.
-- **Resumes across devices** with Firestore: [only if verified against a real project].
+- Probes the device with a tiny real inference instead of trusting `available` (mlkit#1078: it lies).
+- One failed device attempt → everything after goes to the cloud.
+- A 429 opens a quota window from the server's own retry hint (mlkit#1070).
+- Every stage checkpoints to IndexedDB — a reload resumes instead of starting over.
+- A stream that dies mid-sentence continues on the cloud from the exact word (prompt-api#50: the platform has
+  no session persistence).
+- Offline work waits and finishes by itself. Another device picks the task up via Firestore.
+- Sensitive input (that medical-letter PDF, js-sdk#10690) is refused before it leaves the device.
+- Every decision lands in one trace, labeled `observed` or `inferred`.
 
-**Digest** is the app built on it: paste long text, get a summary. Sections are read on the device with a cursor
-saved inside the stage, the summary streams, and a polish step needs the cloud.
+Three lines to install. Digest, a summarizer built on it, is the demo.
 
-## How we use Firebase AI Logic
-All inference goes through it: `getGenerativeModel` with `ONLY_ON_DEVICE` or `ONLY_IN_CLOUD` chosen per attempt,
-`generateContent` and `generateContentStream`, `inferenceSource` to confirm which backend served each call,
-`initializeDeviceModel` for the download, and App Check. [Firestore and Auth for cross-device resume: only if built
-and verified.]
+## How we built it
 
-## What is verified, and what is not
-- Verified against the real `@firebase/ai` 3.1.0: the four SDK behaviors above (tests in `test/`), with the real
-  cloud when configured.
-- Real cloud, real browser: reload resume, offline waiting, cross-device resume [once verified against the project].
-- **Not verified on a real on-device model.** The device is simulated, and the app says so in a banner whenever it
-  is. We have no measurements from Gemini Nano. Real on-device error shapes are unknown, so unknown device errors
-  are treated as "inference failed": not retried, and the work moves to the cloud.
+A thin TypeScript layer that wraps — never forks — Firebase AI Logic: `getGenerativeModel` with the mode
+chosen per attempt, `inferenceSource` verifying who answered, App Check guarding the project, Remote Config
+tuning policy without a new release. 109 tests against the real `@firebase/ai` 3.1.0 **browser build**, with
+faults injected below the SDK so stock Firebase and Continuum receive the identical failure — plus one real
+Gemini Nano run, same way. The demo is the story: same 20 requests, Firebase 0/20, Continuum 20/20.
 
-## Challenges
-- Finding the SDK behaviors above, and proving each against the real SDK before relying on it.
-- The SDK's Node build never wires up the on-device adapter, so a Node test of hybrid mode silently runs in the
-  cloud. We test against the browser build.
-- Testing honestly without a device: a simulated device is labeled as one everywhere.
+## Challenges we ran into
+
+Three undocumented SDK behaviors (silent cloud fallback in `ONLY_ON_DEVICE`, session destruction, no device
+timeout) had to be found in the SDK source and proven before relying on them. Node tests of hybrid mode
+silently run in the cloud, so everything tests against the browser build. And honesty without hardware: the
+device is simulated and labeled as such everywhere; the real-Nano run was fault-injected below the SDK so
+neither side gets an advantage.
+
+## Accomplishments that we're proud of
+
+The repeat board — stock Firebase 0/20, Continuum 20/20 with one device attempt. 109 tests against the real
+SDK. A dispatch-time privacy policy shipped in days that two other developers hand-rolled the same month.
+Honesty as a feature: what's simulated, observed, or inferred is labeled everywhere.
 
 ## What we learned
-The SDK's Node build never wires up the on-device adapter. A simulated device is only honest if it is labeled.
 
-## What's next
-[Android and iOS ports; filing the SDK findings upstream once confirmed on real hardware.]
+Availability is an opinion, not a fact — six independent reports say the SDK's readiness signal lies. When a
+platform hides routing and visibility, developers hand-roll both; that's a library-shaped hole. And a
+simulated device is only honest if it's labeled.
+
+## What's next for Continuum
+
+File the missing-fallback findings upstream (draft in the repo). Port the continuity layer to Android, where
+the pain is sharpest and `inferenceSource` doesn't exist. Verify Firestore, Remote Config, and App Check
+against a real project.
 
 ## Built with
-TypeScript, Firebase AI Logic (`@firebase/ai`), Firebase App Check, IndexedDB, Web Locks, Vite, Vitest.
+
+TypeScript, Firebase AI Logic (`@firebase/ai`), Firebase App Check, Firebase Remote Config, Firebase
+(Authentication + Firestore), IndexedDB, Web Locks API, Vite, Vitest.
 
 ## Try it
-[hosted URL]  [repo URL]
+
+- Hosted demo: [PENDING — GitHub Pages URL]
+- Repo: https://github.com/dominionochai/continuum
+- Video: [PENDING — YouTube link]

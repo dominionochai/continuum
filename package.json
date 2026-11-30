@@ -17,6 +17,10 @@
     "./firestore": {
       "types": "./dist/firestore.d.ts",
       "default": "./dist/firestore.js"
+    },
+    "./remote": {
+      "types": "./dist/remote.d.ts",
+      "default": "./dist/remote.js"
     }
   },
   "files": [
@@ -31,8 +35,9 @@
     "check": "tsc --noEmit",
     "test": "vitest run",
     "prepack": "rm -rf dist && npm run build",
-    "demo": "vite demo",
-    "demo:build": "vite build demo --base ./ --emptyOutDir",
+    "app": "vite app",
+    "app:build": "vite build app --base ./ --emptyOutDir",
+    "mcp": "npm run -s build && node mcp/server.mjs",
     "analyze": "npm run -s build && node capture/analyze.mjs"
   },
   "devDependencies": {
@@ -41,24 +46,31 @@
     "@firebase/app-check": "^0.13.1",
     "@firebase/auth": "^1.13.6",
     "@firebase/firestore": "^4.17.2",
+    "@firebase/remote-config": "^0.10.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/ibm-plex-sans": "^5.3.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^26.6.6",
     "fake-indexeddb": "^6.2.8",
     "jsdom": "^31.0.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.0",
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
     "@firebase/ai": ">=2.16.0",
-    "@firebase/firestore": ">=4"
+    "@firebase/firestore": ">=4",
+    "@firebase/remote-config": ">=0.10.0"
   },
   "peerDependenciesMeta": {
     "@firebase/ai": {
       "optional": true
     },
     "@firebase/firestore": {
+      "optional": true
+    },
+    "@firebase/remote-config": {
       "optional": true
     }
   }

@@ -39,7 +39,40 @@ pull in on its own).
   instead of making an attempt that is bound to fail.
 - **`classify`**: errors become `quota | network | timeout | availability | config | inference`. Only
   transient kinds are retried (3 tries, backoff).
+- **`sensitive`**: a dispatch-time policy for requests that should never leave the device. It inspects the
+  prompt before it is sent and throws (instead of silently falling back to the cloud), logging the refusal at
+  warn level. [firebase/firebase-js-sdk#10690](https://github.com/firebase/firebase-js-sdk/issues/10690) is
+  this gap; the clean fix (warn-level logging, opt-out) belongs in the SDK.
+- **`budget`**: context compression for the on-device window (~6k tokens). `fit` keeps the head and tail of a
+  long history and marks the omitted middle, so old context survives a small window.
+- **`continuum/remote`**: routing-policy defaults from Firebase Remote Config (`continuumPrefer`,
+  `continuumHealthTtlMs`, `continuumQuotaBaseMs`, `continuumQuotaCapMs`), so policy is tunable without shipping an
+  SDK update. Missing keys and failed fetches fall back to the code defaults. Not yet exercised against a real
+  Remote Config project.
+- **`within`**: a timeout for any call (probe, prompt, stream read) that may never return — a hanging
+  `LanguageModel` becomes a `TimeoutError` the policy can classify and route around.
 - **`spans`, `recoveries`, `format`**: a trace of every attempt, labeled `observed` or `inferred`.
+
+## MCP server
+
+An MCP server (`mcp/server.mjs`) wraps the real library (built from `dist/`), so any MCP client — Claude,
+Cursor — can run Continuum's pipeline against simulated faults and read the traces:
+
+```
+npm run mcp
+```
+
+Tools: `run_task` (a three-stage task: extract → summarize → polish, polish is cloud-only),
+`task_status`, `resume`, `read_log`, and the fault panel: `break_device` (throw, hang, die mid-stream,
+lie about availability), `fix_device`, `set_network` (online/offline), `set_cloud_quota` (429 with a
+retry hint). The checkpointing, health memory and routing are the real library code; the device and the
+cloud are simulated stand-ins, and the server says so.
+
+Point an MCP client at it (stdio):
+
+```json
+{ "mcpServers": { "continuum": { "command": "npm", "args": ["run", "mcp"], "cwd": "/path/to/continuum" } } }
+```
 
 ## Beyond stages
 
@@ -81,48 +114,47 @@ const tasks = runner(store, stages, { lock, ... });
 
 ## Verification status
 
-- Tested (41 tests) against the real `@firebase/ai` 3.1.0 **browser build** with a **simulated** device
+- Tested (99 tests) against the real `@firebase/ai` 3.1.0 **browser build** with a **simulated** device
   (`fakeLanguageModel`) and a stubbed network. The simulated device reports `available`, then fails: stock
   Firebase surfaces the error, Continuum completes via cloud.
+- **Run once on a real device (Gemini Nano).** On a Chrome laptop with real Nano, faults were injected *below*
+  the SDK (a proxy over `window.LanguageModel`), so stock Firebase and Continuum received the exact same
+  device failure. Stock surfaced the error to the page; Continuum probed, routed around it and completed the
+  task.
 - Cloud error shapes (status codes, retry hints) come from the SDK's own source.
 - Mid-stream failover, offline waiting, stage checkpoints and cross-device takeover are tested against the real SDK
-  or an in-memory server, never against real Gemini Nano. **The Firestore adapter (`continuum/firestore`) compiles
+  or an in-memory server. **The Firestore adapter (`continuum/firestore`) compiles
   but has not run against a real Firestore project.**
-- **Not yet verified:** real Gemini Nano. Real on-device error shapes are unknown, so device errors fall into
+- Real on-device error shapes beyond the injected-fault run are still partly unknown; device errors fall into
   `inference`, which is the safe default. Real-browser IndexedDB and Web Locks are untested.
 - The SDK's Node build never wires up the on-device adapter. Test hybrid mode against the browser build.
 
-## Demo
+## The app
 
-`npm run demo` serves **Digest** at `/`: paste long text and get a summary. It reads sections on the device (with
-a cursor saved inside the stage), streams the summary (continued on the cloud if the device dies partway), and
-polishes the wording on the cloud (a cloud-only stage: offline, it waits and finishes by itself). Close the page
-mid-task and it picks up where it stopped. `/compare.html` runs stock Firebase and Continuum side by side.
+`app/` is the working prototype — one page, and the front door: paste your own task and it runs twice, once as
+stock Firebase ships it (`PREFER_ON_DEVICE`, one shot) and once through Continuum (the same pipeline as three
+checkpointed stages, routed per attempt). The fault panel breaks the device (crash, hang, die mid-answer, lie
+about availability) or the cloud (offline, 429 quota wall) while you run; the faults sit below the SDK, so both
+routes always see the same conditions. The trace card shows every routing decision from Continuum's log.
 
-`/stage.html` is the presenter page for the video: six scenes (a failing device, a device dying mid-answer, a
-dropped network, a handoff to another device, the log, the results), each drawn as lanes on one shared time axis
-from the attempt log, so the picture can only show what Continuum recorded. Keys: `1`-`6` or the arrows to move, `R` to
-replay, `K` to kill the device, `O` for offline, `B` to open device B. `?auto` runs each scene by itself, `?clean`
-hides the key hints, and `?real` uses the real on-device model (by default the stage simulates one, since its
-point is a device that fails). The shared store in the handoff scene is an in-memory stand-in for Firestore.
+The same page is the entry point for the [MCP server](#mcp-server): it explains how to connect Continuum to
+Claude or any MCP client and carries the config to copy.
 
-Both pages simulate the device unless Chrome exposes a real `LanguageModel`, and say so in a banner. Add `?sim`
-to force simulation. For real cloud calls set `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID` and
-`VITE_FIREBASE_APP_ID`. Firebase AI Logic requires App Check: set `VITE_APPCHECK_DEBUG=1` for local development
-(the SDK prints a token to register in the console) or `VITE_APPCHECK_SITE_KEY` for a reCAPTCHA Enterprise key.
-The App Check wiring has not been run against a real project.
+`npm run app` serves it locally; `npm run app:build` writes `app/dist/` for static hosting (Vercel, Pages).
 
-Cross-device resume in Digest is off unless `VITE_SYNC=1` is set: it needs Anonymous sign-in enabled in Firebase
-Auth and `docs/firestore.rules` deployed. It then shows "Copy a link to continue on another device". It has not
-been run against a real project. On a real device, tick "Force a real device
-failure" on the compare page: it sends a prompt larger than the model's input quota, so stock Firebase fails on
-real Nano without any simulation.
+The page simulates the device unless Chrome exposes a real `LanguageModel`, and says so in a banner. Add `?sim`
+to force simulation, `?real` to use the real model. For real cloud calls set `VITE_FIREBASE_API_KEY`,
+`VITE_FIREBASE_PROJECT_ID` and `VITE_FIREBASE_APP_ID`. Firebase AI Logic requires App Check: set
+`VITE_APPCHECK_DEBUG=1` for local development (the SDK prints a token to register in the console) or
+`VITE_APPCHECK_SITE_KEY` for a reCAPTCHA Enterprise key. The App Check wiring has not been run against a real
+project.
 
 ## Benchmark
 
 `bench/bench.ts` compares stock Firebase with Continuum on one two-stage task: (1) does it survive a device that
-reports available and then fails on this prompt, and (2) what happens when the page dies in stage 2. The demo
-has a "Run benchmark" button. A run says `SIMULATED` unless a real device was used. In the interruption scenario
+reports available and then fails on this prompt, and (2) what happens when the page dies in stage 2. It is a
+library function (`bench({ gen, stock, lm, prompt, simulated })`) with a test harness in `test/bench.test.ts`;
+apps can wire it to a button. A run says `SIMULATED` unless a real device was used. In the interruption scenario
 the stock numbers are by construction (stock keeps no state) and are labeled that way; Continuum's are read from
 its log.
 
