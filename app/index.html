@@ -103,6 +103,7 @@
   <nav>
     <span class="wordmark">Continuum<i>.</i></span>
     <a href="#mcp">Use it via Claude</a>
+    <a href="#use">Use it in your app</a>
     <a href="#run">Feel it live</a>
     <a href="https://github.com/dominionochai/continuum" target="_blank" rel="noopener">GitHub</a>
   </nav>
@@ -140,10 +141,37 @@
     <p class="tools">Tools: <code>run_task</code>, <code>task_status</code>, <code>resume</code>,
     <code>read_log</code>, <code>break_device</code>, <code>fix_device</code>, <code>set_network</code>,
     <code>set_cloud_quota</code>.</p>
-    <p class="lede" style="color:var(--quiet); font-size:14.5px;">Or use it as the library it is: <b style="color:var(--ink)">three lines</b> —
-    <code>runner(idbStore(), stages, { route: policy(health(LM), { quota }) })</code> plus the
-    <code>continuum/firebase</code> adapter — and your own Firebase AI Logic calls get probe-first routing,
-    per-attempt fallback, checkpoints and traces.</p>
+  </section>
+
+  <section id="use">
+    <h2>Use it in your app</h2>
+    <p class="lede">Continuum wraps the <b>Firebase AI Logic instance you already have</b> — same project,
+    same App Check, same <code>ai</code> object. No server, no new keys. Your job becomes stages; Continuum
+    drives every call through Firebase for you.</p>
+    <p class="lede"><b>1 — install</b></p>
+    <pre class="cfg" id="install-cmd">npm install github:dominionochai/continuum</pre>
+    <p class="lede"><b>2 — turn your calls into stages</b> (the only code you write)</p>
+    <pre class="cfg" id="code">import { runner, idbStore, health, quota, policy, observe } from 'continuum';
+import { firebaseGenerate } from 'continuum/firebase';
+
+const gen = firebaseGenerate(ai); // the same getAI(app) instance you already have
+
+const tasks = runner(idbStore(), [
+  ['extract',   c =&gt; gen(c.source, `Extract: ${c.input}`)],
+  ['summarize', c =&gt; gen.stream(c.source, 'Summarize.', { saved: c.saved, save: c.save })],
+  ['polish',    c =&gt; gen(c.source, `Polish: ${c.done.summarize.text}`), { needs: 'cloud' }],
+], { route: policy(health(window.LanguageModel), { quota: quota() }), ...observe(health, quota) });</pre>
+    <button class="copy" id="copy-code">Copy code</button>
+    <p class="lede"><b>3 — run it. Everything below happens with no more code from you:</b></p>
+    <p class="tools" style="font-size:15px; line-height:1.9;">
+      <b style="color:var(--ink)">Probe first</b> — a tiny real inference, because <code>available</code> lies.<br />
+      <b style="color:var(--ink)">Route per stage</b> — device when healthy, cloud when not, <code>needs: 'cloud'</code> never on the device.<br />
+      <b style="color:var(--ink)">Checkpoint every stage</b> — IndexedDB; a reload calls <code>resumeAll()</code> and finishes the job.<br />
+      <b style="color:var(--ink)">Recover</b> — device crashes → rest goes to cloud · stream dies mid-word → cloud continues it · network drops → stage parks and finishes by itself · 429 → quota window from the server's retry hint.<br />
+      <b style="color:var(--ink)">Trace</b> — every routing decision, labeled <code>observed</code> or <code>inferred</code>.
+    </p>
+    <p class="lede" style="color:var(--quiet); font-size:14.5px;">Delete Continuum and your app falls back to
+    stock Firebase behavior — it wraps, it never forks.</p>
   </section>
 
   <section id="run">

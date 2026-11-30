@@ -26,8 +26,8 @@ All inference goes through Firebase AI Logic, including Continuum's health probe
 (`initializeDeviceModel`). The only code that calls Chrome's `LanguageModel` directly is `capture/`, a standalone
 measurement kit that is not part of the app.
 
-Install the `firebase` package alongside Continuum (Google's types for `@firebase/ai` need a package it does not
-pull in on its own).
+Install: `npm install github:dominionochai/continuum` (a `prepare` script builds `dist/`), plus the `firebase`
+package alongside it (Google's types for `@firebase/ai` need a package it does not pull in on its own).
 
 ## What each part does
 
