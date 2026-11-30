@@ -21,15 +21,18 @@ Continuum makes hybrid inference recoverable:
 - Sensitive input (that medical-letter PDF, js-sdk#10690) is refused before it leaves the device.
 - Every decision lands in one trace, labeled `observed` or `inferred`.
 
-Three lines to install. Digest, a summarizer built on it, is the demo.
+Continuum is infrastructure: an npm package that wraps Firebase AI Logic, plus an MCP server so it can be
+driven from Claude or any MCP client — real tasks, real faults, the real library. Three lines to install.
+The hosted page is the 30-second proof of the same library, not the product.
 
 ## How we built it
 
 A thin TypeScript layer that wraps — never forks — Firebase AI Logic: `getGenerativeModel` with the mode
 chosen per attempt, `inferenceSource` verifying who answered, App Check guarding the project, Remote Config
-tuning policy without a new release. 109 tests against the real `@firebase/ai` 3.1.0 **browser build**, with
+tuning policy without a new release. 99 tests against the real `@firebase/ai` 3.1.0 **browser build**, with
 faults injected below the SDK so stock Firebase and Continuum receive the identical failure — plus one real
-Gemini Nano run, same way. The demo is the story: same 20 requests, Firebase 0/20, Continuum 20/20.
+Gemini Nano run, same way. An MCP server exposes the same library to Claude or any MCP client: run a task,
+break the device mid-run, resume, read the log.
 
 ## Challenges we ran into
 
@@ -41,7 +44,7 @@ neither side gets an advantage.
 
 ## Accomplishments that we're proud of
 
-The repeat board — stock Firebase 0/20, Continuum 20/20 with one device attempt. 109 tests against the real
+The repeat board — stock Firebase 0/20, Continuum 20/20 with one device attempt. 99 tests against the real
 SDK. A dispatch-time privacy policy shipped in days that two other developers hand-rolled the same month.
 Honesty as a feature: what's simulated, observed, or inferred is labeled everywhere.
 
@@ -64,6 +67,6 @@ TypeScript, Firebase AI Logic (`@firebase/ai`), Firebase App Check, Firebase Rem
 
 ## Try it
 
-- Hosted demo: [PENDING — GitHub Pages URL]
+- Hosted page: [PENDING — Vercel URL after `npm run app:build` deploy]
 - Repo: https://github.com/dominionochai/continuum
 - Video: [PENDING — YouTube link]

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Continuum — the task that survives</title>
-  <meta name="description" content="Durable, resumable multi-stage AI on top of Firebase AI Logic. Try it here, or connect the MCP server to Claude." />
+  <title>Continuum — orchestration for hybrid AI</title>
+  <meta name="description" content="Continuum is an orchestration layer on top of Firebase AI Logic: capability truth, quota-aware routing, checkpointed multi-stage tasks, and a trace of every decision. Use it as an npm package, through Claude via MCP, or live on this page." />
   <style>
     :root {
       --bg: #0e1116; --panel: #161b22; --raise: #1b222b; --ink: #e8ecf1; --quiet: #8a94a0;
@@ -29,10 +29,11 @@
     header { padding: 88px 0 64px; }
     h1 {
       font-size: clamp(2.1rem, 5.2vw, 3.4rem); line-height: 1.05; letter-spacing: -0.022em;
-      font-optical-sizing: auto; margin: 0 0 18px; max-width: 14ch;
+      font-optical-sizing: auto; margin: 0 0 18px; max-width: 16ch;
     }
     h1 em { font-style: normal; color: var(--kept); }
-    .sub { font-size: 18px; color: var(--quiet); max-width: 46ch; margin: 0 0 26px; }
+    .sub { font-size: 18px; color: var(--quiet); max-width: 50ch; margin: 0 0 26px; }
+    .sub b { color: var(--ink); font-weight: 500; }
     #banner {
       display: inline-block; padding: 5px 14px; border: 1px solid var(--rule); border-radius: 999px;
       font: 12.5px/1.4 'IBM Plex Mono', monospace; color: var(--warn); background: var(--panel);
@@ -101,25 +102,56 @@
 <body>
   <nav>
     <span class="wordmark">Continuum<i>.</i></span>
-    <a href="#run">Try it</a>
-    <a href="#mcp">Connect Claude</a>
+    <a href="#mcp">Use it via Claude</a>
+    <a href="#run">Feel it live</a>
     <a href="https://github.com/dominionochai/continuum" target="_blank" rel="noopener">GitHub</a>
   </nav>
 
   <header>
-    <h1>The task that <em>survives</em>.</h1>
-    <p class="sub">Durable, resumable, multi-stage AI on top of Firebase AI Logic. The device says yes and
-    then fails; the network drops mid-task; the quota wall hits. Continuum routes around all three and
-    checkpoints every step.</p>
+    <h1>The orchestration layer hybrid AI was <em>missing</em>.</h1>
+    <p class="sub"><b>Continuum is an npm package</b> that wraps Firebase AI Logic — Gemini Nano on the
+    device, cloud Gemini as fallback — and adds what the SDK doesn't ship: capability truth, quota-aware
+    routing, checkpointed multi-stage tasks, and a trace of every decision. Any task, not a canned app.</p>
     <p id="banner"></p>
   </header>
 
+  <section id="mcp">
+    <h2>Use Continuum through Claude — the real interface</h2>
+    <p class="lede">Continuum ships an <b>MCP server</b>: the same library, driven over the Model Context
+    Protocol. Point Claude (or Cursor, or any MCP client) at it and run real multi-stage tasks — break the
+    device mid-run, kill the network, trip the quota wall, resume, read the log. <b>The checkpointing, the
+    health memory and the routing are the real library code.</b> Only the on-device model and the cloud are
+    simulated stand-ins on your machine, and the server says so in every response.</p>
+    <ol class="connect">
+      <li>Clone the repo, then <code>npm install</code> (Node 22, no API keys)</li>
+      <li>Start the server: <code>npm run mcp</code></li>
+      <li>Add it to your MCP client:</li>
+    </ol>
+    <pre class="cfg" id="cfg">{
+  "mcpServers": {
+    "continuum": {
+      "command": "npm",
+      "args": ["run", "mcp"],
+      "cwd": "/path/to/continuum"
+    }
+  }
+}</pre>
+    <button class="copy" id="copy-cfg">Copy config</button>
+    <p class="tools">Tools: <code>run_task</code>, <code>task_status</code>, <code>resume</code>,
+    <code>read_log</code>, <code>break_device</code>, <code>fix_device</code>, <code>set_network</code>,
+    <code>set_cloud_quota</code>.</p>
+    <p class="lede" style="color:var(--quiet); font-size:14.5px;">Or use it as the library it is: <b style="color:var(--ink)">three lines</b> —
+    <code>runner(idbStore(), stages, { route: policy(health(LM), { quota }) })</code> plus the
+    <code>continuum/firebase</code> adapter — and your own Firebase AI Logic calls get probe-first routing,
+    per-attempt fallback, checkpoints and traces.</p>
+  </section>
+
   <section id="run">
-    <h2>Run your own task</h2>
-    <p class="lede">Paste any task below. It runs twice: once the way <b>Firebase ships it</b> — a single
-    <code>PREFER_ON_DEVICE</code> call — and once through <b>Continuum</b>, the same job as three checkpointed
-    stages routed per attempt. Break things with the fault panel while it runs; both routes see exactly the
-    same conditions.</p>
+    <h2>Feel it live in 30 seconds</h2>
+    <p class="lede">The same library that powers the MCP server, running in your browser right now — no keys,
+    no sign-up. The point isn't the task, it's that <b>the orchestration recovers</b>: paste anything, break
+    the device or the cloud while it runs, and watch both routes. Faults are injected below the SDK, so stock
+    Firebase and Continuum always see exactly the same conditions.</p>
     <textarea id="task" spellcheck="false"></textarea>
     <div class="faults">
       <label for="device">Device AI
@@ -158,40 +190,12 @@
     </div>
   </section>
 
-  <section id="mcp">
-    <h2>Connect Continuum to Claude</h2>
-    <p class="lede">Continuum ships an <b>MCP server</b> — the same library this page runs, driven over the
-    Model Context Protocol. Point Claude (or Cursor, or any MCP client) at it and drive multi-stage tasks,
-    break the device mid-run, go offline, trip the quota wall, resume, and read the log.</p>
-    <ol class="connect">
-      <li>Clone the repo, then <code>npm install</code></li>
-      <li>Start the server: <code>npm run mcp</code></li>
-      <li>Add it to your MCP client:</li>
-    </ol>
-    <pre class="cfg" id="cfg">{
-  "mcpServers": {
-    "continuum": {
-      "command": "npm",
-      "args": ["run", "mcp"],
-      "cwd": "/path/to/continuum"
-    }
-  }
-}</pre>
-    <button class="copy" id="copy-cfg">Copy config</button>
-    <p class="tools">Tools: <code>run_task</code>, <code>task_status</code>, <code>resume</code>,
-    <code>read_log</code>, <code>break_device</code>, <code>fix_device</code>, <code>set_network</code>,
-    <code>set_cloud_quota</code>.</p>
-    <p class="lede" style="color:var(--quiet); font-size:14.5px;">Honest note: the checkpointing, health
-    memory and routing are the real library code. The on-device model and the cloud are simulated stand-ins
-    on your machine, and the server says so in every response.</p>
-  </section>
-
   <footer>
     <a href="https://github.com/dominionochai/continuum" target="_blank" rel="noopener">github.com/dominionochai/continuum</a>
     · Apache-2.0 · Built on Firebase AI Logic. Simulated faults are injected below the SDK, so stock Firebase
     and Continuum always see the same failure.
   </footer>
+</body>
 <script>window.__CONTINUUM_SIM_DEFAULT__ = true;</script>
 <script type="module" src="./main.ts"></script>
-</body>
 </html>
