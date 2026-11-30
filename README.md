@@ -49,7 +49,30 @@ pull in on its own).
   `continuumHealthTtlMs`, `continuumQuotaBaseMs`, `continuumQuotaCapMs`), so policy is tunable without shipping an
   SDK update. Missing keys and failed fetches fall back to the code defaults. Not yet exercised against a real
   Remote Config project.
+- **`within`**: a timeout for any call (probe, prompt, stream read) that may never return — a hanging
+  `LanguageModel` becomes a `TimeoutError` the policy can classify and route around.
 - **`spans`, `recoveries`, `format`**: a trace of every attempt, labeled `observed` or `inferred`.
+
+## MCP server
+
+An MCP server (`mcp/server.mjs`) wraps the real library (built from `dist/`), so any MCP client — Claude,
+Cursor — can run Continuum's pipeline against simulated faults and read the traces:
+
+```
+npm run mcp
+```
+
+Tools: `run_task` (a three-stage task: extract → summarize → polish, polish is cloud-only),
+`task_status`, `resume`, `read_log`, and the fault panel: `break_device` (throw, hang, die mid-stream,
+lie about availability), `fix_device`, `set_network` (online/offline), `set_cloud_quota` (429 with a
+retry hint). The checkpointing, health memory and routing are the real library code; the device and the
+cloud are simulated stand-ins, and the server says so.
+
+Point an MCP client at it (stdio):
+
+```json
+{ "mcpServers": { "continuum": { "command": "npm", "args": ["run", "mcp"], "cwd": "/path/to/continuum" } } }
+```
 
 ## Beyond stages
 
@@ -91,7 +114,7 @@ const tasks = runner(store, stages, { lock, ... });
 
 ## Verification status
 
-- Tested (109 tests) against the real `@firebase/ai` 3.1.0 **browser build** with a **simulated** device
+- Tested (119 tests) against the real `@firebase/ai` 3.1.0 **browser build** with a **simulated** device
   (`fakeLanguageModel`) and a stubbed network. The simulated device reports `available`, then fails: stock
   Firebase surfaces the error, Continuum completes via cloud.
 - **Run once on a real device (Gemini Nano).** On a Chrome laptop with real Nano, faults were injected *below*
@@ -127,7 +150,14 @@ complaint receipts (verified issue metadata plus a slot for your own screenshots
 wall and the sensitive-input block, the mid-answer failover, the decision log, and the 6k-token window.
 It uses the same simulated device by default; every fault is injected below the SDK so both routes see it.
 
-Both pages simulate the device unless Chrome exposes a real `LanguageModel`, and say so in a banner. Add `?sim`
+`/try.html` is the working tool: paste or type your own task and it runs twice — once as stock Firebase
+ships it (`PREFER_ON_DEVICE`, one shot) and once through Continuum (the same pipeline as three checkpointed
+stages, routed per attempt). The fault panel breaks the device (crash, hang, die mid-answer, lie about
+availability) or the cloud (offline, 429 quota wall) while you run. Both routes see the same conditions: the
+faults sit under the SDK, not inside Continuum. Continuum's card shows the answer and where each stage ran;
+the trace card shows every decision from the log.
+
+All demo pages simulate the device unless Chrome exposes a real `LanguageModel`, and say so in a banner. Add `?sim`
 to force simulation. For real cloud calls set `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID` and
 `VITE_FIREBASE_APP_ID`. Firebase AI Logic requires App Check: set `VITE_APPCHECK_DEBUG=1` for local development
 (the SDK prints a token to register in the console) or `VITE_APPCHECK_SITE_KEY` for a reCAPTCHA Enterprise key.

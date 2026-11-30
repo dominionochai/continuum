@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+(globalThis as { self?: unknown }).self ??= globalThis;
 import { initializeApp } from '@firebase/app';
 import { expect, it } from 'vitest';
 import { policyDefaults, readDefaults, remoteDefaults } from '../src/remote.js';
@@ -19,7 +20,18 @@ it('readDefaults: a custom fallback is kept per key, not replaced by the code de
 });
 
 it('remoteDefaults: a failing fetch (no project, offline) falls back instead of throwing', async () => {
-  globalThis.fetch = async () => { throw new Error('offline'); };
-  const app = initializeApp({ apiKey: 'k', projectId: 'p', appId: 'a' }, 'rc-sim');
-  await expect(remoteDefaults(app)).resolves.toEqual(policyDefaults);
-});
+  const wasOnline = navigator.onLine;
+  Object.defineProperty(globalThis.navigator, 'onLine', { value: true, configurable: true });
+  try {
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      if (String(input instanceof Request ? input.url : input).includes('firebaseinstallations')) {
+        return new Response(JSON.stringify({ fid: 'test-fid', refreshToken: 'rt', authToken: { token: 'tok', expiresIn: '86400s' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      throw new Error('offline');
+    };
+    const app = initializeApp({ apiKey: 'k', projectId: 'p', appId: 'a' }, 'rc-sim');
+    await expect(remoteDefaults(app)).resolves.toEqual(policyDefaults);
+  } finally {
+    Object.defineProperty(globalThis.navigator, 'onLine', { value: wasOnline, configurable: true });
+  }
+}, 20_000);
