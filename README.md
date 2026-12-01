@@ -135,7 +135,7 @@ const tasks = runner(store, stages, { lock, ... });
 stock Firebase ships it (`PREFER_ON_DEVICE`, one shot) and once through Continuum (the same pipeline as three
 checkpointed stages, routed per attempt). The fault panel breaks the device (crash, hang, die mid-answer, lie
 about availability) or the cloud (offline, 429 quota wall) while you run; the faults sit below the SDK, so both
-routes always see the same conditions. The trace card shows every routing decision from Continuum's log.
+routes always see the same conditions. The decision log lists every attempt from Continuum's log.
 
 The same page is the entry point for the [MCP server](#mcp-server): it explains how to connect Continuum to
 Claude or any MCP client and carries the config to copy.

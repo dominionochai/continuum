@@ -1,92 +1,148 @@
-import '@fontsource/ibm-plex-sans/400.css';
-import '@fontsource/ibm-plex-sans/500.css';
-import '@fontsource/ibm-plex-sans/600.css';
-import '@fontsource/ibm-plex-mono/400.css';
 import { getGenerativeModel, InferenceMode } from '@firebase/ai';
-import { format, idbStore, observe, policy, runner, type Sim } from '../src/index.js';
-import { ai, banner, gen, h, net, q, sim, wall } from './setup.js';
+import { format, idbStore, observe, policy, runner, spans, type Sim, type Task } from '../src/index.js';
+import { chart, type Seg } from './chart.js';
+import { ai, banner, deviceSimulated, gen, makeHealth, makeQuota, net, sim, wall } from './setup.js';
 
 const $ = (id: string) => document.getElementById(id)!;
-const out = (id: string, text: string, cls?: string) => { const e = $(id); e.textContent = text; e.className = cls ?? ''; };
+const value = (id: string) => ($(id) as HTMLInputElement).value;
+const out = (id: string, text: string, state: 'ok' | 'bad' | 'quiet') => { const e = $(id); e.textContent = text; e.className = state; };
+const stockChart = (segs: Seg[]) => chart($('s-stock'), segs);
 
 $('banner').textContent = banner;
 ($('task') as HTMLTextAreaElement).value =
   'The Q3 launch moved to Thursday because the hardware slipped a week. Budget is approved. Ana owns the rollout, Sam owns comms.';
 
-/* Fault panel: the device select drives the sim the SDK sees; the cloud select feeds Continuum's network
-   state and a fetch wrapper that hands the REAL SDK an offline failure or a real-shaped 429. Stock Firebase
-   sees the same conditions as Continuum — the faults sit below the SDK, not inside Continuum. */
+/* Faults sit below the SDK: the device menu drives the simulated Prompt API, the cloud menu drives the network
+   state and a fetch wrapper. Changing a fault also clears what Continuum remembered, so each scenario starts clean. */
+let h = makeHealth(), q = makeQuota();
 const deviceSel = $('device') as HTMLSelectElement, cloudSel = $('cloud') as HTMLSelectElement;
+deviceSel.disabled = !deviceSimulated; // a real on-device model can't be broken from here
 deviceSel.onchange = () => {
-  const v = deviceSel.value as Sim['prompt'] | 'lie';
-  sim.prompt = v === 'lie' ? 'throw' : v;
+  sim.prompt = deviceSel.value as Sim['prompt'];
+  h = makeHealth();
 };
 cloudSel.onchange = () => {
   net.forcedOffline = cloudSel.value === 'offline';
   wall.on = cloudSel.value === '429';
+  q = makeQuota();
 };
 
-/* Firebase default: the stock one-shot call. */
-const stockRun = async () => {
-  out('stock-out', 'running...', 'trace');
+/** Only the latest run may write to the screen: a parked older run can finish at any time. */
+let current = 0;
+
+/* Firebase default: one call with PREFER_ON_DEVICE. It streams when the fault is a mid-answer death,
+   because a non-streaming call would never meet that fault. */
+const stockRun = async (n: number) => {
+  const live = () => n === current;
+  const prompt = `Extract the key facts, then write a short polished summary: ${value('task')}`;
+  const streaming = deviceSel.value === 'die-midstream';
+  const started = Date.now();
+  let partial = '';
+  out('stock-out', 'Running…', 'quiet');
+  stockChart([{ src: 'device', state: 'running', label: 'one call' }]);
+  const tick = setInterval(() => {
+    if (!live()) return clearInterval(tick);
+    const s = Math.round((Date.now() - started) / 1000);
+    if (s >= 3) out('stock-out', `Still waiting after ${s}s.`, 'quiet');
+  }, 1000);
   try {
-    const { response } = await getGenerativeModel(ai, { mode: InferenceMode.PREFER_ON_DEVICE })
-      .generateContent(`Extract the key facts, then write a short polished summary: ${($('task') as HTMLTextAreaElement).value}`);
+    const model = getGenerativeModel(ai, { mode: InferenceMode.PREFER_ON_DEVICE });
+    let response;
+    if (streaming) {
+      const result = await model.generateContentStream(prompt);
+      result.response.catch(() => {});
+      for await (const chunk of result.stream) partial += chunk.text();
+      response = await result.response;
+    } else {
+      response = (await model.generateContent(prompt)).response;
+    }
+    if (!live()) return;
     out('stock-out', `OK via ${response.inferenceSource}\n${response.text()}`, 'ok');
+    stockChart([{ src: response.inferenceSource === 'on_device' ? 'device' : 'cloud', state: 'done', label: 'one call' }]);
   } catch (e: any) {
-    out('stock-out', `ERROR\n${e.message}\nThe error you see is the error your user sees.`);
+    if (!live()) return;
+    out('stock-out', `ERROR\n${e.message}${partial ? `\nReceived before the error: “${partial.trim()}”` : ''}`, 'bad');
+    // The error doesn't say which backend failed: with a healthy device the call never left it.
+    stockChart([{ src: deviceSimulated && deviceSel.value === 'ok' ? 'cloud' : 'device', state: 'fail', label: 'one call', note: 'error' }]);
+  } finally {
+    clearInterval(tick);
   }
 };
 
-/* Continuum: the same job as checkpointed stages, routed per attempt. */
+/* Continuum: the same job as three checkpointed stages, routed per attempt. */
 const store = idbStore('continuum');
 const stages = [
   ['extract', (c: any) => gen(c.source, `Extract the key facts: ${c.input}`)],
-  ['summarize', (c: any) => gen.stream(c.source, 'Write a short summary.', { saved: c.saved, save: c.save })],
-  ['polish', (c: any) => gen(c.source, `Polish the wording: ${(c.done.summarize as { text: string }).text}`), { needs: 'cloud' }],
-] as const;
-const run = runner(store, stages as any, { route: policy(h, { quota: q, online: net.online }), network: net, ...observe(h, q) });
+  ['summarize', (c: any) => gen.stream(c.source, `Write a short summary of: ${c.done.extract.text}`, { saved: c.saved, save: c.save })],
+  ['polish', (c: any) => gen(c.source, `Polish the wording: ${c.done.summarize.text}`), { needs: 'cloud' as const }],
+];
 
-const statusLine = (extra = '') => {
-  const d = h.state();
-  $('status').textContent = `Device: ${d.status} (${d.why}). Cloud quota: ${q.exhausted() ? 'window open' : 'ok'}.${extra}`;
+const render = (task: Task, state: 'running' | 'done' | 'blocked') => {
+  const { log } = task;
+  const done = Object.fromEntries(log.flatMap(e => (e.k === 'done' ? [[e.stage, e.out as any]] : [])));
+  const saved = `${Object.keys(done).length} of ${stages.length} stages saved.`;
+  const last = log.at(-1);
+
+  const segs: Seg[] = spans(log).map(s => ({
+    src: s.source,
+    state: s.outcome === 'interrupted' ? 'running' : s.outcome,
+    label: s.stage,
+    note: s.kind ?? (s.outcome === 'done' && done[s.stage]?.continued ? 'continued' : undefined),
+  }));
+  if (last?.k === 'wait') segs.push({ src: 'cloud', state: 'waiting', label: last.stage, note: 'waiting' });
+  chart($('s-cont'), segs);
+
+  if (state === 'done') {
+    const note = done.summarize?.continued ? ' (the device stream died; the cloud continued from the saved text)' : '';
+    out('cont-out', `OK via ${done.polish.via}${note}\n${done.polish.text}`, 'ok');
+  } else if (state === 'blocked') {
+    const fail = log.filter(e => e.k === 'fail').at(-1);
+    out('cont-out', `Blocked${fail ? ` at ${fail.stage}: ${fail.kind} error on the ${fail.source}` : ': no usable source'}.\n${saved} Fix the fault, then press Resume.`, 'bad');
+  } else if (last?.k === 'wait') {
+    out('cont-out', `Waiting for the network at ${last.stage}. ${saved}\nSet Cloud to “Online” and it finishes without another click.`, 'quiet');
+  } else {
+    out('cont-out', `Running… ${saved}`, 'quiet');
+  }
+  out('trace', format(log), 'quiet');
 };
 
-let pending: Promise<unknown> | undefined;
-const contRun = async () => {
-  out('cont-out', 'running...', 'trace');
-  out('trace', '', 'trace');
-  const id = crypto.randomUUID();
-  pending = run.run(id, ($('task') as HTMLTextAreaElement).value);
-  const settled = await Promise.race([
-    pending.then(() => true, () => true),
-    new Promise(res => setTimeout(() => res(false), 2_500)),
-  ]);
-  const finish = async () => {
-    const res = (await store.get(id))!;
-    const s = (res.log.find(e => e.k === 'done' && e.stage === 'summarize') as any)?.out as { text: string; via: string; continued?: boolean } | undefined;
-    const err = res.log.filter(e => e.k === 'fail').at(-1);
-    if (s) {
-      out('cont-out', `OK via ${s.via}${s.continued ? ' (stream died on the device, continued on the cloud from the checkpoint)' : ''}\n${s.text}`, 'ok');
-    } else if (err) {
-      out('cont-out', `Waiting or blocked: last failure was ${err.kind} on ${err.source}.\nThe task is checkpointed — it resumes by itself, or when the condition clears.`, 'trace');
-    }
-    out('trace', format(res.log), 'trace');
-    statusLine(' Stage results come from the log, never from a guess.');
+const contRun = async (n: number, id: string) => {
+  const health = h, quota = q;
+  const tasks = runner(store, stages as any, { route: policy(health, { quota, online: net.online }), network: net, ...observe(health, quota) });
+  ($('resume') as HTMLButtonElement).hidden = true;
+  const show = async (state: 'running' | 'done' | 'blocked') => {
+    const task = await store.get(id);
+    if (!task || n !== current) return;
+    render(task, state);
+    const d = health.state();
+    $('status').textContent = `Device: ${d.status} (${d.why}). Cloud quota: ${quota.exhausted() ? 'window open' : 'ok'}.`;
   };
-  if (!settled) {
-    out('cont-out', 'Waiting: the cloud-only stage is parked until the network (or quota window) comes back.\nNo button. No reload. Flip the Cloud select back and watch it finish by itself.', 'trace');
-    void pending!.then(finish, finish);
-  } else {
-    await finish();
+  let settled = false;
+  const pending = tasks.run(id, value('task'));
+  const watch = setInterval(() => {
+    if (settled || n !== current) clearInterval(watch);
+    else void show('running');
+  }, 200);
+  const state = await pending.then(() => 'done' as const, () => 'blocked' as const);
+  settled = true;
+  clearInterval(watch);
+  await show(state);
+  if (state === 'blocked' && n === current) {
+    const resume = $('resume') as HTMLButtonElement;
+    resume.hidden = false;
+    resume.onclick = () => void contRun(++current, id); // finished stages are not re-run
   }
 };
 
-$('run-stock').onclick = () => void stockRun();
-$('run-cont').onclick = () => void contRun();
-
-$('copy-cfg').onclick = async () => {
-  await navigator.clipboard.writeText($('cfg').textContent ?? '');
-  $('copy-cfg').textContent = 'Copied';
-  setTimeout(() => { $('copy-cfg').textContent = 'Copy config'; }, 1500);
+export const run = async () => {
+  const n = ++current;
+  out('cont-out', 'Running…', 'quiet');
+  out('trace', '', 'quiet');
+  $('status').textContent = '';
+  chart($('s-cont'), []);
+  const stock = stockRun(n);
+  // A real on-device model aborts an in-flight call when another starts, so there the two take turns.
+  if (!deviceSimulated) await Promise.race([stock, new Promise(res => setTimeout(res, 20_000))]);
+  if (n === current) void contRun(n, crypto.randomUUID());
 };
+$('run').onclick = () => void run();

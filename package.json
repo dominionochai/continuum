@@ -34,7 +34,7 @@
     "build": "tsc -p tsconfig.build.json",
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "prepack": "rm -rf dist && npm run build",
+    "prepare": "rm -rf dist && npm run build",
     "app": "vite app",
     "app:build": "vite build app --base ./ --emptyOutDir",
     "mcp": "npm run -s build && node mcp/server.mjs",

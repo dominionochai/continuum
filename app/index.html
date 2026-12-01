@@ -2,196 +2,236 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Continuum — the task that survives</title>
-  <meta name="description" content="Durable, resumable multi-stage AI on top of Firebase AI Logic. Try it here, or connect the MCP server to Claude." />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Continuum</title>
+  <meta name="description" content="Checkpointed, multi-stage AI on Firebase AI Logic. When an attempt fails, finished stages are kept and the next attempt is routed to the device or the cloud." />
+  <meta name="color-scheme" content="light dark" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 24' fill='none' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5H11L17 19' stroke='%23b98b6c'/%3E%3Cpath d='M15 19H28' stroke='%23e8961c'/%3E%3C/svg%3E" />
   <style>
     :root {
-      --bg: #0e1116; --panel: #161b22; --raise: #1b222b; --ink: #e8ecf1; --quiet: #8a94a0;
-      --rule: #2a313b; --kept: #3ecf8e; --lost: #f16a5d; --warn: #e5b567; --accent: #7aa2ff;
+      --bg: #f5f5f7; --surface: #fff; --well: #f2f2f4; --text: #1d1d1f; --quiet: #62626a;
+      --line: rgba(0, 0, 0, .1); --bar: rgba(245, 245, 247, .72);
+      --device: #8a6a55; --cloud: #e8961c; --accent: #f2a93b; --accent-hover: #f6b855; --on-accent: #1d1305;
+      --link: #8a5300; --ok: #17704a; --bad: #b82e1c;
+      --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0a0f17; --surface: #131b27; --well: #0d141f; --text: #f2f4f8; --quiet: #98a6ba;
+        --line: rgba(255, 255, 255, .1); --bar: rgba(10, 15, 23, .7);
+        --device: #edc9af; --cloud: #f2a93b; --link: #f2a93b; --ok: #5ed3a3; --bad: #ff8d7b;
+      }
     }
     * { box-sizing: border-box; }
-    html { background: var(--bg); }
-    body {
-      font: 16px/1.6 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-      color: var(--ink); max-width: 880px; margin: 0 auto; padding: 0 24px 96px;
-      -webkit-font-smoothing: antialiased;
+    html { background: var(--bg); scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+    body { margin: 0; color: var(--text); font: 100%/1.55 system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
+    .wrap { width: min(60rem, 100% - 2rem); margin-inline: auto; }
+    a { color: var(--link); text-underline-offset: .2em; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+    .toolbar { position: sticky; top: 0; z-index: 10; background: var(--bar); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); box-shadow: 0 .5px 0 var(--line); }
+    .toolbar .wrap { display: flex; align-items: center; gap: .25rem; min-height: 3.25rem; }
+    .toolbar a { padding: .6rem .65rem; border-radius: .5rem; color: var(--quiet); font-size: .875rem; text-decoration: none; transition: color .15s, transform .1s ease-out; }
+    .toolbar a:hover { color: var(--text); }
+    .toolbar a:active { transform: scale(.96); }
+    .toolbar .logo { display: flex; align-items: center; gap: .5rem; margin-right: auto; padding-left: 0; color: var(--text); font-size: 1.0625rem; font-weight: 650; letter-spacing: -.015em; }
+    .logo svg { width: 1.4rem; height: 1.1rem; }
+
+    h1, h2, h3 { text-wrap: balance; }
+    h1 { max-width: 16ch; margin: 0 0 1rem; font-size: clamp(2rem, 6vw, 3.75rem); line-height: 1.05; letter-spacing: -.025em; font-weight: 700; }
+    h2 { margin: 0 0 .5rem; font-size: clamp(1.5rem, 3.5vw, 2rem); line-height: 1.15; letter-spacing: -.018em; }
+    h3 { margin: 0; font-size: 1rem; line-height: 1.3; }
+    p { margin: 0 0 1rem; }
+    .intro { padding: clamp(2.5rem, 7vw, 5rem) 0 2rem; }
+    .lede { max-width: 36em; color: var(--quiet); font-size: 1.1875rem; line-height: 1.5; }
+    section { scroll-margin-top: 4rem; }
+    .doc { padding-top: 5rem; }
+    .doc > p { max-width: 40em; color: var(--quiet); }
+
+    .panel { padding: clamp(1rem, 3vw, 1.75rem); border-radius: 1.5rem; background: var(--surface); box-shadow: 0 0 0 .5px var(--line), 0 1rem 3rem -1.5rem rgba(0, 0, 0, .25); }
+    #banner { margin: 0 0 1rem; color: var(--quiet); font-size: .8125rem; }
+    textarea, select, button { font: inherit; color: var(--text); }
+    textarea { display: block; width: 100%; min-height: 5rem; padding: .75rem .9rem; border: 0; border-radius: .75rem; background: var(--well); resize: vertical; }
+    .controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-top: .75rem; }
+    .controls label { display: grid; gap: .25rem; flex: 1 1 13rem; max-width: 18rem; color: var(--quiet); font-size: .8125rem; }
+    select { width: 100%; min-height: 2.75rem; padding: 0 .75rem; border: 0; border-radius: .75rem; background: var(--well); }
+    select:disabled { opacity: .5; }
+    button { min-height: 2.75rem; padding: 0 1.25rem; border: 0; border-radius: 999px; background: var(--well); font-weight: 600; font-size: .9375rem; cursor: pointer; touch-action: manipulation; transition: transform .1s ease-out, background-color .15s; }
+    button:active { transform: scale(.97); }
+    button.primary { margin-left: auto; padding-inline: 2rem; background: var(--accent); color: var(--on-accent); }
+    button.primary:hover { background: var(--accent-hover); }
+    #resume { margin-top: .75rem; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+    [hidden] { display: none; }
+
+    .result { margin-top: 1.75rem; padding-top: 1.5rem; border-top: .5px solid var(--line); }
+    .chart { display: block; width: 100%; height: 7rem; margin: .5rem 0 .75rem; overflow: visible; }
+    .lane { stroke: var(--line); }
+    .lane-name, .stage, .note { fill: var(--quiet); font-size: 12px; }
+    .stage, .note { text-anchor: middle; }
+    .stage { fill: var(--text); font-weight: 600; }
+    .note.fail { fill: var(--bad); }
+    .link { stroke: var(--quiet); stroke-width: 1.5; stroke-dasharray: 3 4; }
+    .bar { stroke-width: 6; stroke-linecap: round; }
+    .bar.device { stroke: var(--device); }
+    .bar.cloud { stroke: var(--cloud); }
+    .bar.running, .bar.waiting { stroke-dasharray: .1 12; }
+    .cross { fill: none; stroke: var(--bad); stroke-width: 2.5; stroke-linecap: round; }
+    .new { animation: appear .25s ease-out both; }
+    @keyframes appear { from { opacity: 0; } }
+
+    pre { margin: 0; font: .8125rem/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .answer { min-height: 4.25rem; padding: .75rem .9rem; border-radius: .75rem; background: var(--well); }
+    .answer.ok { color: var(--ok); } .answer.bad { color: var(--bad); } .answer.quiet { color: var(--quiet); }
+    #status { min-height: 1.5em; margin: .75rem 0 0; color: var(--quiet); font-size: .8125rem; }
+    details { margin-top: 1rem; }
+    summary { padding: .5rem 0; color: var(--quiet); font-size: .875rem; cursor: pointer; }
+    #trace { color: var(--quiet); }
+
+    .code { position: relative; margin: .75rem 0 1.5rem; border-radius: 1rem; background: var(--surface); box-shadow: 0 0 0 .5px var(--line); }
+    .code pre { padding: 1.1rem 6.5rem 1.1rem 1.25rem; overflow-x: auto; white-space: pre; overflow-wrap: normal; }
+    .code.long pre { padding: 3rem 1.25rem 1.25rem; }
+    .code button { position: absolute; top: .4rem; right: .4rem; font-size: .8125rem; }
+    .c { color: var(--quiet); }
+    code { font: .875em var(--mono); }
+    .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.5rem 2.5rem; margin: 2rem 0 0; }
+    .facts dt { font-weight: 650; }
+    .facts dd { margin: .25rem 0 0; color: var(--quiet); font-size: .9375rem; }
+
+    footer { margin-top: 5rem; padding: 1.5rem 0 3rem; border-top: .5px solid var(--line); color: var(--quiet); font-size: .875rem; }
+
+    @media (max-width: 34rem) {
+      .toolbar a:not(.logo) { padding-inline: .45rem; }
+      .controls label { max-width: none; }
+      button.primary { width: 100%; }
+      .code pre { padding: 3.25rem 1rem 1rem; }
     }
-    nav {
-      position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 28px;
-      margin: 0 -24px; padding: 18px 24px; border-bottom: 1px solid var(--rule);
-      background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: blur(14px) saturate(160%);
-    }
-    .wordmark { font-weight: 600; letter-spacing: -0.01em; font-size: 17px; margin-right: auto; }
-    .wordmark i { color: var(--kept); font-style: normal; }
-    nav a { color: var(--quiet); text-decoration: none; font-size: 14px; transition: color 150ms ease; }
-    nav a:hover { color: var(--ink); }
-    header { padding: 88px 0 64px; }
-    h1 {
-      font-size: clamp(2.1rem, 5.2vw, 3.4rem); line-height: 1.05; letter-spacing: -0.022em;
-      font-optical-sizing: auto; margin: 0 0 18px; max-width: 14ch;
-    }
-    h1 em { font-style: normal; color: var(--kept); }
-    .sub { font-size: 18px; color: var(--quiet); max-width: 46ch; margin: 0 0 26px; }
-    #banner {
-      display: inline-block; padding: 5px 14px; border: 1px solid var(--rule); border-radius: 999px;
-      font: 12.5px/1.4 'IBM Plex Mono', monospace; color: var(--warn); background: var(--panel);
-    }
-    h2 {
-      font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--quiet);
-      margin: 72px 0 14px; font-weight: 500;
-    }
-    .lede { margin: 0 0 24px; color: var(--ink); max-width: 58ch; }
-    .lede b { font-weight: 600; }
-    textarea, select {
-      font: inherit; color: var(--ink); background: var(--raise); border: 1px solid var(--rule);
-      border-radius: 10px; transition: border-color 150ms ease;
-    }
-    textarea { width: 100%; min-height: 96px; padding: 14px 16px; resize: vertical; }
-    textarea:focus-visible, select:focus-visible { outline: none; border-color: var(--accent); }
-    .faults { display: flex; flex-wrap: wrap; gap: 18px; margin: 16px 0 20px; }
-    .faults label { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--quiet); }
-    .faults select { padding: 8px 12px; font-size: 14px; }
-    .actions { display: flex; gap: 12px; margin: 0 0 10px; }
-    button {
-      font: 15px/1 'IBM Plex Sans', sans-serif; font-weight: 500; color: var(--ink);
-      background: var(--raise); border: 1px solid var(--rule); border-radius: 10px;
-      padding: 12px 20px; cursor: pointer; transition: transform 100ms ease-out, border-color 150ms ease;
-    }
-    button:hover { border-color: var(--quiet); }
-    button:active { transform: scale(0.97); }
-    button.primary { background: var(--kept); border-color: var(--kept); color: #08130d; }
-    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    #status { font: 13px/1.5 'IBM Plex Mono', monospace; color: var(--quiet); margin: 6px 0 22px; }
-    .card { background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
-    .card h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
-    .card h3 .hint { font-weight: 400; font-size: 13px; color: var(--quiet); }
-    pre {
-      margin: 0; font: 13.5px/1.6 'IBM Plex Mono', monospace; white-space: pre-wrap; word-break: break-word;
-    }
-    pre.ok { color: var(--kept); }
-    pre.bad { color: var(--lost); }
-    pre.trace { color: var(--quiet); font-size: 12.5px; }
-    pre.cfg { background: var(--raise); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; color: var(--ink); }
-    .copy { font-size: 13px; padding: 8px 14px; margin-top: 10px; }
-    ol.connect { padding-left: 22px; margin: 0 0 18px; color: var(--ink); }
-    ol.connect li { margin: 8px 0; }
-    ol.connect code, .lede code {
-      font: 13px/1 'IBM Plex Mono', monospace; background: var(--raise); border: 1px solid var(--rule);
-      border-radius: 6px; padding: 2px 7px;
-    }
-    .tools { color: var(--quiet); font-size: 14px; margin: 0 0 18px; }
-    .tools code { color: var(--ink); font: 13px 'IBM Plex Mono', monospace; }
-    footer { margin-top: 88px; padding-top: 24px; border-top: 1px solid var(--rule); color: var(--quiet); font-size: 13.5px; }
-    footer a { color: var(--quiet); }
-    a { color: var(--accent); }
     @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
       * { transition: none !important; }
-      button:active { transform: none; }
+      button:active, .toolbar a:active { transform: none; opacity: .7; }
     }
-    @media (prefers-reduced-transparency: reduce) {
-      nav { background: var(--bg); backdrop-filter: none; }
-    }
-    @media (max-width: 640px) {
-      header { padding: 56px 0 40px; }
-      .faults { flex-direction: column; align-items: flex-start; }
-    }
+    @media (prefers-reduced-transparency: reduce) { .toolbar { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+    @media (prefers-contrast: more) { :root { --quiet: var(--text); --line: currentColor; } .toolbar { background: var(--bg); } }
   </style>
 </head>
 <body>
-  <nav>
-    <span class="wordmark">Continuum<i>.</i></span>
-    <a href="#run">Try it</a>
-    <a href="#mcp">Connect Claude</a>
+<header class="toolbar">
+  <nav class="wrap" aria-label="Main">
+    <a class="logo" href="#top"><svg viewBox="0 0 30 24" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5H11L17 19" stroke="var(--device)"/><path d="M15 19H28" stroke="var(--cloud)"/></svg>Continuum</a>
+    <a href="#app">Install</a>
+    <a href="#mcp">MCP</a>
     <a href="https://github.com/dominionochai/continuum" target="_blank" rel="noopener">GitHub</a>
   </nav>
+</header>
 
-  <header>
-    <h1>The task that <em>survives</em>.</h1>
-    <p class="sub">Durable, resumable, multi-stage AI on top of Firebase AI Logic. The device says yes and
-    then fails; the network drops mid-task; the quota wall hits. Continuum routes around all three and
-    checkpoints every step.</p>
+<main class="wrap" id="top">
+  <div class="intro">
+    <h1>The device fails. Your task carries on.</h1>
+    <p class="lede">Continuum wraps Firebase AI Logic. It tests the on-device model before trusting it, saves each finished stage, and picks the device or the cloud for every attempt.</p>
+  </div>
+
+  <section class="panel" id="demo" aria-label="Live comparison">
     <p id="banner"></p>
-  </header>
-
-  <section id="run">
-    <h2>Run your own task</h2>
-    <p class="lede">Paste any task below. It runs twice: once the way <b>Firebase ships it</b> — a single
-    <code>PREFER_ON_DEVICE</code> call — and once through <b>Continuum</b>, the same job as three checkpointed
-    stages routed per attempt. Break things with the fault panel while it runs; both routes see exactly the
-    same conditions.</p>
-    <textarea id="task" spellcheck="false"></textarea>
-    <div class="faults">
-      <label for="device">Device AI
+    <textarea id="task" spellcheck="false" aria-label="Task text"></textarea>
+    <div class="controls">
+      <label for="device">Device
         <select id="device">
-          <option value="ok">works</option>
-          <option value="throw">crashes on every call</option>
-          <option value="hang">hangs forever</option>
-          <option value="die-midstream">dies mid-answer</option>
-          <option value="lie">lies: says available, always fails</option>
+          <option value="ok">Works</option>
+          <option value="throw">Says available, then fails</option>
+          <option value="hang">Hangs</option>
+          <option value="die-midstream">Dies mid-answer</option>
         </select>
       </label>
       <label for="cloud">Cloud
         <select id="cloud">
-          <option value="ok">works</option>
-          <option value="offline">offline</option>
-          <option value="429">429 quota wall</option>
+          <option value="ok">Online</option>
+          <option value="offline">Offline</option>
+          <option value="429">Quota exceeded (429)</option>
         </select>
       </label>
+      <button class="primary" id="run" type="button">Run</button>
     </div>
-    <div class="actions">
-      <button id="run-stock">Firebase default</button>
-      <button id="run-cont" class="primary">Continuum</button>
+
+    <div class="result">
+      <h3>Firebase default</h3>
+      <svg class="chart" id="s-stock" role="img" aria-label="Attempts made by the Firebase default call"></svg>
+      <pre class="answer quiet" id="stock-out" aria-live="polite"></pre>
     </div>
-    <p id="status"></p>
-    <div class="card">
-      <h3>Firebase default <span class="hint">one shot, no fallback once the device accepts</span></h3>
-      <pre id="stock-out" class="bad"></pre>
-    </div>
-    <div class="card">
-      <h3>Continuum <span class="hint">checkpointed stages, routed per attempt</span></h3>
-      <pre id="cont-out"></pre>
-    </div>
-    <div class="card">
-      <h3>What Continuum decided <span class="hint">from its own log, never a guess</span></h3>
-      <pre id="trace" class="trace"></pre>
+    <div class="result">
+      <h3>With Continuum</h3>
+      <svg class="chart" id="s-cont" role="img" aria-label="Attempts made by Continuum, stage by stage"></svg>
+      <pre class="answer quiet" id="cont-out" aria-live="polite"></pre>
+      <button id="resume" type="button" hidden>Resume</button>
+      <p id="status"></p>
+      <details><summary>Decision log</summary><pre id="trace"></pre></details>
     </div>
   </section>
 
-  <section id="mcp">
-    <h2>Connect Continuum to Claude</h2>
-    <p class="lede">Continuum ships an <b>MCP server</b> — the same library this page runs, driven over the
-    Model Context Protocol. Point Claude (or Cursor, or any MCP client) at it and drive multi-stage tasks,
-    break the device mid-run, go offline, trip the quota wall, resume, and read the log.</p>
-    <ol class="connect">
-      <li>Clone the repo, then <code>npm install</code></li>
-      <li>Start the server: <code>npm run mcp</code></li>
-      <li>Add it to your MCP client:</li>
-    </ol>
-    <pre class="cfg" id="cfg">{
+  <section class="doc" id="app">
+    <h2>Add it to your app</h2>
+    <p>Install Continuum and <code>firebase</code>. Requires <code>@firebase/ai</code> 2.16 or later.</p>
+    <div class="code">
+      <pre id="code-install">npm install firebase github:dominionochai/continuum</pre>
+      <button type="button" data-copy="code-install">Copy</button>
+    </div>
+    <p>Pass in the <code>ai</code> instance you already have and write your calls as stages.</p>
+    <div class="code long">
+      <pre id="code-app">import { runner, idbStore, health, quota, policy, observe } from 'continuum';
+import { firebaseGenerate } from 'continuum/firebase';
+
+const gen = firebaseGenerate(ai); <span class="c">// the ai from your getAI(...)</span>
+const h = health(window.LanguageModel), q = quota();
+
+const tasks = runner(idbStore(), [
+  ['extract',   c => gen(c.source, `Extract the key facts: ${c.input}`)],
+  ['summarize', c => gen.stream(c.source, `Summarize: ${c.done.extract.text}`,
+                                { saved: c.saved, save: c.save })],
+  ['polish',    c => gen(c.source, `Polish: ${c.done.summarize.text}`),
+                { needs: 'cloud' }],
+], { route: policy(h, { quota: q }), ...observe(h, q) });
+
+await tasks.resumeAll();         <span class="c">// finish what a reload interrupted</span>
+await tasks.run('doc-42', text); <span class="c">// start a task, or resume it</span></pre>
+      <button type="button" data-copy="code-app">Copy</button>
+    </div>
+    <dl class="facts">
+      <div><dt>Probe before trust</dt><dd>A small real inference decides whether the device is usable. A failure that recurs is distrusted for longer each time.</dd></div>
+      <div><dt>Checkpoints</dt><dd>Finished stages are not re-run after they are saved. A crash just before the save runs that stage again.</dd></div>
+      <div><dt>Mid-answer failover</dt><dd>If a stream dies, the next attempt is shown the saved text and asked to continue it.</dd></div>
+      <div><dt>Offline and quota</dt><dd>Offline, a cloud stage waits for the network. On a 429, the cloud is skipped for at least the server’s retry hint. If nothing else can run, the task stops and can be resumed.</dd></div>
+      <div><dt>A readable log</dt><dd><code>format(log)</code> lists each attempt and marks anything inferred rather than observed.</dd></div>
+      <div><dt>No fork of the SDK</dt><dd>Continuum calls your Firebase instance. Remove it and your Firebase setup is unchanged.</dd></div>
+    </dl>
+  </section>
+
+  <section class="doc" id="mcp">
+    <h2>Try it from Claude</h2>
+    <p>An MCP server runs the library against a simulated device and cloud, and says so in its responses. Build it once:</p>
+    <div class="code long">
+      <pre id="code-mcp">git clone https://github.com/dominionochai/continuum
+cd continuum
+npm install
+npm run build</pre>
+      <button type="button" data-copy="code-mcp">Copy</button>
+    </div>
+    <p>Then add this to your MCP client, with your own path:</p>
+    <div class="code long">
+      <pre id="cfg">{
   "mcpServers": {
     "continuum": {
-      "command": "npm",
-      "args": ["run", "mcp"],
-      "cwd": "/path/to/continuum"
+      "command": "node",
+      "args": ["/path/to/continuum/mcp/server.mjs"]
     }
   }
 }</pre>
-    <button class="copy" id="copy-cfg">Copy config</button>
-    <p class="tools">Tools: <code>run_task</code>, <code>task_status</code>, <code>resume</code>,
-    <code>read_log</code>, <code>break_device</code>, <code>fix_device</code>, <code>set_network</code>,
-    <code>set_cloud_quota</code>.</p>
-    <p class="lede" style="color:var(--quiet); font-size:14.5px;">Honest note: the checkpointing, health
-    memory and routing are the real library code. The on-device model and the cloud are simulated stand-ins
-    on your machine, and the server says so in every response.</p>
+      <button type="button" data-copy="cfg">Copy</button>
+    </div>
+    <p>Tools: <code>run_task</code>, <code>task_status</code>, <code>resume</code>, <code>read_log</code>, <code>break_device</code>, <code>fix_device</code>, <code>set_network</code>, <code>set_cloud_quota</code>.</p>
   </section>
 
-  <footer>
-    <a href="https://github.com/dominionochai/continuum" target="_blank" rel="noopener">github.com/dominionochai/continuum</a>
-    · Apache-2.0 · Built on Firebase AI Logic. Simulated faults are injected below the SDK, so stock Firebase
-    and Continuum always see the same failure.
-  </footer>
+  <footer><a href="https://github.com/dominionochai/continuum" target="_blank" rel="noopener">dominionochai/continuum</a> · Apache-2.0 · Built on Firebase AI Logic</footer>
+</main>
 <script>window.__CONTINUUM_SIM_DEFAULT__ = true;</script>
-<script type="module" src="./main.ts"></script>
+<script type="module" src="./page.ts"></script>
 </body>
 </html>
