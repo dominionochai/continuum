@@ -3,195 +3,304 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Continuum — the task that survives</title>
-  <meta name="description" content="Durable, resumable multi-stage AI on top of Firebase AI Logic. Try it here, or connect the MCP server to Claude." />
+  <title>Continuum</title>
+  <meta name="description" content="Checkpointed, multi-stage AI on Firebase AI Logic. When an attempt fails, finished stages are kept and the next attempt is routed to the device or the cloud." />
+  <meta name="theme-color" content="#0A1019" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 24' fill='none' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5H11L17 19' stroke='%23b98b6c'/%3E%3Cpath d='M15 19H28' stroke='%23e8961c'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
   <style>
     :root {
-      --bg: #0e1116; --panel: #161b22; --raise: #1b222b; --ink: #e8ecf1; --quiet: #8a94a0;
-      --rule: #2a313b; --kept: #3ecf8e; --lost: #f16a5d; --warn: #e5b567; --accent: #7aa2ff;
+      --bg: #0A1019; --ink: #06080F; --sand: #EDC9AF; --amber: #F2A93B; --fg: #F3F5F9; --soft: #C9D3E1; --mut: #8A9BB3;
+      --ok: #3CBF8D; --bad: #E8553F; --badtxt: #FF8D7B;
+      --hair: rgba(237, 201, 175, .14); --hair2: rgba(237, 201, 175, .28);
+      /* critically damped spring, sampled */
+      --spring: linear(0, .047, .15, .277, .405, .521, .621, .704, .772, .826, .869, .902, .927, .946, .961, .972, .98, .985, .99, .993, 1);
+      --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+      color-scheme: dark;
     }
     * { box-sizing: border-box; }
-    html { background: var(--bg); }
-    body {
-      font: 16px/1.6 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-      color: var(--ink); max-width: 880px; margin: 0 auto; padding: 0 24px 96px;
-      -webkit-font-smoothing: antialiased;
+    html { background: var(--bg); scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+    body { margin: 0; color: var(--fg); font: 500 1.0625rem/1.6 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
+    #field { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+    .wrap { width: min(70rem, 100% - 2rem); margin-inline: auto; }
+    a { color: inherit; }
+    :focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; border-radius: .5rem; }
+    [hidden] { display: none !important; }
+
+    /* the glass: tinted, blurred, lit along its top edge, with a highlight that follows the pointer */
+    .glass { --mx: 50%; --my: -40%; position: relative; border-radius: 2rem;
+      background:
+        radial-gradient(32rem circle at var(--mx) var(--my), rgba(237, 201, 175, .09), transparent 60%),
+        linear-gradient(160deg, rgba(237, 201, 175, .09), rgba(237, 201, 175, .015) 38%, rgba(242, 169, 59, .04)),
+        rgba(15, 23, 36, .48);
+      -webkit-backdrop-filter: blur(26px) saturate(1.7); backdrop-filter: blur(26px) saturate(1.7);
+      box-shadow: 0 2rem 5rem -2rem rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 244, 235, .14); }
+    .glass::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+      background: linear-gradient(150deg, rgba(237, 201, 175, .55), rgba(237, 201, 175, .06) 32%, rgba(237, 201, 175, .06) 68%, rgba(242, 169, 59, .5));
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+
+    .top { position: sticky; top: .75rem; z-index: 20; display: flex; align-items: center; gap: .25rem; margin-top: .75rem; padding: .45rem .5rem .45rem 1.25rem; border-radius: 999px; }
+    .top a { padding: .45rem .8rem; border-radius: 999px; color: var(--mut); font-size: .9rem; font-weight: 600; text-decoration: none; transition: color .16s, background-color .16s, transform .4s var(--spring); }
+    .top a:hover { color: var(--fg); background: rgba(237, 201, 175, .09); }
+    .top a:active { transform: scale(.94); transition-duration: .06s; }
+    .top .logo { display: flex; align-items: center; gap: .6rem; margin-right: auto; padding-inline: 0; color: var(--amber); font-size: 1.15rem; font-weight: 800; letter-spacing: -.03em; background: none; }
+    .logo svg { width: 1.7rem; height: 1.35rem; }
+    .logo path { stroke-dasharray: 1; animation: draw .7s var(--spring) both; }
+    .logo path + path { animation-delay: .35s; }
+    .top .cta { color: var(--ink); background: var(--amber); font-weight: 800; }
+    .top .cta:hover { color: var(--ink); background: #F7B955; }
+
+    h1, h2, h3 { text-wrap: balance; }
+    .hero { position: relative; isolation: isolate; padding: clamp(4rem, 12vh, 8rem) 0 3rem; text-align: center; }
+    .hero::before { content: ''; position: absolute; inset: 0 8%; z-index: -1; background: radial-gradient(closest-side, rgba(10, 16, 25, .88), rgba(10, 16, 25, .6) 55%, transparent); pointer-events: none; }
+    h1 { max-width: 12em; margin: 0 auto 1.5rem; font-size: clamp(2.6rem, 7.4vw, 5.6rem); line-height: 1; font-weight: 800; letter-spacing: -.045em; }
+    h1 span { display: block; }
+    h1 .tail { color: transparent; background: linear-gradient(100deg, var(--sand), var(--amber) 45%, #ffd592 55%, var(--amber) 70%) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; padding-bottom: .08em; animation: enter .9s var(--spring) .12s both, sheen 7s ease-in-out 1.2s infinite alternate; }
+    h1 .head { animation: enter .9s var(--spring) both; }
+    .lede { max-width: 34em; margin: 0 auto 2rem; color: var(--soft); font-size: 1.15rem; line-height: 1.55; animation: enter .9s var(--spring) .24s both; }
+    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; animation: enter .9s var(--spring) .34s both; }
+    button, .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0 1.5rem; border: 0; border-radius: 999px; font: inherit; font-size: .95rem; font-weight: 700; color: var(--soft); background: rgba(237, 201, 175, .1); box-shadow: inset 0 0 0 1px var(--hair2); text-decoration: none; cursor: pointer; touch-action: manipulation; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); transition: transform .45s var(--spring), background-color .16s, box-shadow .3s; }
+    button:hover, .btn:hover { background: rgba(237, 201, 175, .17); }
+    button:active, .btn:active { transform: scale(.95); transition-duration: .06s; }
+    .primary { color: var(--ink); background: var(--amber); box-shadow: 0 .6rem 2.4rem -.6rem rgba(242, 169, 59, .75); font-weight: 800; }
+    .primary:hover { background: #F7B955; box-shadow: 0 .6rem 3rem -.4rem rgba(242, 169, 59, .9); }
+
+    section { scroll-margin-top: 5.5rem; }
+    .demo { padding: clamp(1rem, 3vw, 2rem); animation: enter 1s var(--spring) .45s both; }
+    textarea { display: block; width: 100%; min-height: 4.8rem; padding: 1rem 1.2rem; border: 0; border-radius: 1.25rem; font: inherit; font-size: .98rem; color: var(--fg); background: rgba(6, 8, 15, .45); box-shadow: inset 0 0 0 1px var(--hair); resize: vertical; }
+    .controls { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem 1.5rem; margin-top: 1rem; }
+    .fault > span { display: block; margin: 0 0 .35rem .35rem; color: var(--mut); font-size: .8rem; font-weight: 700; }
+    .fault { max-width: 100%; }
+    .fault select { min-height: 3rem; padding: 0 1rem; border: 0; border-radius: 999px; font: inherit; color: var(--fg); background: #121B29; }
+    .segmented { position: relative; display: flex; flex-wrap: wrap; padding: .25rem; border-radius: 1.6rem; background: rgba(6, 8, 15, .5); box-shadow: inset 0 0 0 1px var(--hair); touch-action: none; user-select: none; -webkit-user-select: none; }
+    .segmented i { position: absolute; top: 0; left: 0; border-radius: 999px; background: linear-gradient(180deg, rgba(237, 201, 175, .3), rgba(237, 201, 175, .12)); box-shadow: inset 0 1px 0 rgba(255, 244, 235, .35), inset 0 0 0 1px var(--hair2), 0 .4rem 1.2rem -.4rem rgba(0, 0, 0, .7); transition: transform .5s var(--spring), width .5s var(--spring); }
+    .segmented button { position: relative; min-height: 2.5rem; padding: 0 .95rem; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--mut); font-size: .86rem; }
+    .segmented button:hover { background: none; color: var(--fg); }
+    .segmented button[aria-checked='true'] { color: var(--fg); }
+    .segmented button:disabled { opacity: .45; cursor: default; }
+    #run { margin-left: auto; padding-inline: 2.2rem; }
+    #banner { margin: 1.25rem 0 0; color: var(--mut); font: 500 .76rem/1.5 var(--mono); }
+
+    .lanes { display: grid; gap: 1rem; margin-top: 1.25rem; }
+    .result { min-width: 0; padding: 1.25rem clamp(1rem, 2.5vw, 1.6rem); border-radius: 1.6rem; background: rgba(6, 8, 15, .4); box-shadow: inset 0 0 0 1px var(--hair); }
+    .result.ours { background: linear-gradient(180deg, rgba(242, 169, 59, .09), rgba(6, 8, 15, .4) 60%); box-shadow: inset 0 0 0 1px rgba(242, 169, 59, .4), 0 0 4rem -1.5rem rgba(242, 169, 59, .35); }
+    h3 { margin: 0; font-size: .95rem; color: var(--soft); }
+    .ours h3 { color: var(--amber); }
+    .chart { display: block; width: 100%; height: 11.5rem; margin: .4rem 0 .6rem; overflow: visible; }
+    .track { fill: rgba(237, 201, 175, .045); stroke: rgba(237, 201, 175, .08); }
+    .lane-name { fill: var(--mut); font: 600 11px var(--mono); }
+    .stage, .note { text-anchor: middle; }
+    .stage { fill: var(--soft); font: 700 12px var(--mono); }
+    .note { fill: var(--mut); font: 600 11px var(--mono); }
+    .note.bad { fill: var(--badtxt); }
+    .seg { --c: var(--sand); } .seg.cloud { --c: var(--amber); }
+    .core, .glow, .link { fill: none; stroke-linecap: round; stroke: var(--c); }
+    .core { stroke-width: 4; }
+    .glow { stroke-width: 14; opacity: .2; }
+    .link { stroke-width: 2; stroke: var(--mut); }
+    .link.drop { stroke: var(--c); stroke-width: 2.5; }
+    .running .core, .waiting .core { stroke-dasharray: 2 12; animation: march .9s linear infinite; }
+    .running .glow, .waiting .glow { animation: breathe 1.4s ease-in-out infinite alternate; }
+    .node { fill: var(--bg); stroke: var(--c); stroke-width: 2.5; transform-box: fill-box; transform-origin: center; }
+    .cross { fill: none; stroke: var(--bad); stroke-width: 3; stroke-linecap: round; }
+    .shock { fill: none; stroke: var(--bad); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; }
+    .new .link, .new.done .core, .new.done .glow, .new.fail .core, .new.fail .glow { stroke-dasharray: 1; animation: draw .4s cubic-bezier(.3, .7, .2, 1) var(--d) both; }
+    .new .node, .new .cross { animation: pop .5s var(--spring) calc(var(--d) + .32s) both; transform-box: fill-box; transform-origin: center; }
+    .new .shock { animation: shock .9s ease-out calc(var(--d) + .34s) both; }
+    .new text { animation: show .35s var(--d) both; }
+    .new.running, .new.waiting { animation: show .35s var(--d) both; }
+
+    pre { margin: 0; font: 500 .8rem/1.7 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .answer { min-height: 2.8rem; }
+    .answer.ok { color: #7FE0B5; } .answer.bad { color: var(--badtxt); } .answer.quiet { color: var(--mut); }
+    #resume { margin-top: .75rem; }
+    #status { min-height: 1.5em; margin: .75rem 0 0; color: var(--mut); font: 500 .76rem/1.5 var(--mono); }
+    details { margin-top: 1rem; padding: .25rem 1.2rem; border-radius: 1.25rem; background: rgba(6, 8, 15, .4); box-shadow: inset 0 0 0 1px var(--hair); }
+    summary { padding: .7rem 0; color: var(--soft); font-size: .9rem; font-weight: 700; cursor: pointer; }
+    #trace { padding-bottom: .9rem; color: var(--mut); }
+
+    .doc { padding-top: 8rem; }
+    h2 { margin: 0 0 .8rem; font-size: clamp(2rem, 4.2vw, 3.2rem); line-height: 1.05; font-weight: 800; letter-spacing: -.035em; }
+    .doc > p, .intro p { max-width: 34em; color: var(--soft); }
+    .split { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 2rem 3rem; align-items: start; }
+    .intro { position: sticky; top: 6rem; }
+    .code { position: relative; min-width: 0; margin-bottom: 1rem; border-radius: 1.6rem; }
+    .code pre { padding: 1.35rem 6.5rem 1.35rem 1.5rem; color: #DCE4EF; line-height: 1.85; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+    .code.long pre { padding: 3.4rem 1.5rem 1.5rem; }
+    .code button { position: absolute; top: .55rem; right: .6rem; min-height: 2.4rem; padding: 0 1rem; font-size: .8rem; z-index: 1; }
+    code { font: 600 .84em var(--mono); color: var(--sand); background: rgba(237, 201, 175, .09); border-radius: .4rem; padding: .12rem .4rem; }
+    .k { color: #8FB4FF; } .s { color: var(--amber); } .c { color: #6F8196; }
+
+    .behaviours { margin: 4rem 0 0; padding: .5rem clamp(1.25rem, 4vw, 2.5rem); list-style: none; }
+    .behaviours li { display: grid; grid-template-columns: 13.5rem minmax(0, 13rem) 1fr; gap: 1rem 2rem; align-items: center; padding: 1.6rem 0; }
+    .behaviours li + li { border-top: 1px solid var(--hair); }
+    .behaviours b { font-size: 1.15rem; font-weight: 800; letter-spacing: -.02em; }
+    .behaviours p { margin: 0; color: var(--mut); font-size: .98rem; }
+    .behaviours svg { width: 100%; height: 3.5rem; fill: none; stroke-width: 3; stroke-linecap: round; }
+    .behaviours .a { stroke: var(--sand); } .behaviours .b { stroke: var(--amber); } .behaviours .x { stroke: var(--bad); } .behaviours .t { stroke: var(--hair2); }
+    .behaviours svg [pathLength] { stroke-dasharray: 1; stroke-dashoffset: 0; }
+    .live .behaviours svg [pathLength], .behaviours.live svg [pathLength] { animation: loop 3.6s cubic-bezier(.4, 0, .2, 1) infinite both; animation-delay: var(--d, 0s); }
+    .behaviours.live svg .x { animation: blink 3.6s infinite both; animation-delay: var(--d, 0s); }
+
+    .hatch { margin-top: 1.5rem; padding: 2rem clamp(1.25rem, 4vw, 2.5rem); }
+    .hatch b { display: block; font-size: 1.4rem; line-height: 1.25; font-weight: 800; letter-spacing: -.025em; }
+    .hatch span { color: var(--mut); }
+    footer { margin-top: 7rem; padding: 1.6rem 0 3rem; border-top: 1px solid var(--hair); color: var(--mut); font-size: .9rem; }
+
+    .js .rise { opacity: 0; transform: translateY(2.5rem); transition: opacity .6s ease, transform 1s var(--spring); }
+    .js .rise.in { opacity: 1; transform: none; }
+
+    @keyframes enter { from { opacity: 0; transform: translateY(1.6rem); } }
+    @keyframes sheen { to { background-position: 100% 0; } }
+    @keyframes draw { from { stroke-dashoffset: 1; opacity: 0; } 1% { opacity: 1; } to { stroke-dashoffset: 0; } }
+    .new.done .glow, .new.fail .glow { opacity: .2; }
+    @keyframes show { from { opacity: 0; } }
+    @keyframes pop { from { opacity: 0; transform: scale(.2); } }
+    @keyframes shock { 0% { opacity: .9; transform: scale(.4); } 100% { opacity: 0; transform: scale(3); } }
+    @keyframes march { to { stroke-dashoffset: -14; } }
+    @keyframes breathe { from { opacity: .05; } to { opacity: .28; } }
+    @keyframes loop { 0% { stroke-dashoffset: 1; opacity: 0; } 4% { opacity: 1; } 40%, 85% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+    @keyframes blink { 0%, 20% { opacity: 0; } 28%, 85% { opacity: 1; } 100% { opacity: 0; } }
+
+    @media (max-width: 52rem) {
+      .top .link-nav { display: none; }
+      .split { grid-template-columns: minmax(0, 1fr); }
+      .intro { position: static; }
+      .behaviours li { grid-template-columns: 1fr; gap: .6rem; }
+      .behaviours svg { max-width: 16rem; }
+      .segmented { display: grid; grid-template-columns: 1fr 1fr; border-radius: 1.5rem; }
+      #cloud ~ .segmented { grid-template-columns: repeat(3, 1fr); }
+      .fault { width: 100%; }
+      #run { width: 100%; }
     }
-    nav {
-      position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 28px;
-      margin: 0 -24px; padding: 18px 24px; border-bottom: 1px solid var(--rule);
-      background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: blur(14px) saturate(160%);
-    }
-    .wordmark { font-weight: 600; letter-spacing: -0.01em; font-size: 17px; margin-right: auto; }
-    .wordmark i { color: var(--kept); font-style: normal; }
-    nav a { color: var(--quiet); text-decoration: none; font-size: 14px; transition: color 150ms ease; }
-    nav a:hover { color: var(--ink); }
-    header { padding: 88px 0 64px; }
-    h1 {
-      font-size: clamp(2.1rem, 5.2vw, 3.4rem); line-height: 1.05; letter-spacing: -0.022em;
-      font-optical-sizing: auto; margin: 0 0 18px; max-width: 14ch;
-    }
-    h1 em { font-style: normal; color: var(--kept); }
-    .sub { font-size: 18px; color: var(--quiet); max-width: 46ch; margin: 0 0 26px; }
-    #banner {
-      display: inline-block; padding: 5px 14px; border: 1px solid var(--rule); border-radius: 999px;
-      font: 12.5px/1.4 'IBM Plex Mono', monospace; color: var(--warn); background: var(--panel);
-    }
-    h2 {
-      font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--quiet);
-      margin: 72px 0 14px; font-weight: 500;
-    }
-    .lede { margin: 0 0 24px; color: var(--ink); max-width: 58ch; }
-    .lede b { font-weight: 600; }
-    textarea, select {
-      font: inherit; color: var(--ink); background: var(--raise); border: 1px solid var(--rule);
-      border-radius: 10px; transition: border-color 150ms ease;
-    }
-    textarea { width: 100%; min-height: 96px; padding: 14px 16px; resize: vertical; }
-    textarea:focus-visible, select:focus-visible { outline: none; border-color: var(--accent); }
-    .faults { display: flex; flex-wrap: wrap; gap: 18px; margin: 16px 0 20px; }
-    .faults label { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--quiet); }
-    .faults select { padding: 8px 12px; font-size: 14px; }
-    .actions { display: flex; gap: 12px; margin: 0 0 10px; }
-    button {
-      font: 15px/1 'IBM Plex Sans', sans-serif; font-weight: 500; color: var(--ink);
-      background: var(--raise); border: 1px solid var(--rule); border-radius: 10px;
-      padding: 12px 20px; cursor: pointer; transition: transform 100ms ease-out, border-color 150ms ease;
-    }
-    button:hover { border-color: var(--quiet); }
-    button:active { transform: scale(0.97); }
-    button.primary { background: var(--kept); border-color: var(--kept); color: #08130d; }
-    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    #status { font: 13px/1.5 'IBM Plex Mono', monospace; color: var(--quiet); margin: 6px 0 22px; }
-    .card { background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
-    .card h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
-    .card h3 .hint { font-weight: 400; font-size: 13px; color: var(--quiet); }
-    pre {
-      margin: 0; font: 13.5px/1.6 'IBM Plex Mono', monospace; white-space: pre-wrap; word-break: break-word;
-    }
-    pre.ok { color: var(--kept); }
-    pre.bad { color: var(--lost); }
-    pre.trace { color: var(--quiet); font-size: 12.5px; }
-    pre.cfg { background: var(--raise); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; color: var(--ink); }
-    .copy { font-size: 13px; padding: 8px 14px; margin-top: 10px; }
-    ol.connect { padding-left: 22px; margin: 0 0 18px; color: var(--ink); }
-    ol.connect li { margin: 8px 0; }
-    ol.connect code, .lede code {
-      font: 13px/1 'IBM Plex Mono', monospace; background: var(--raise); border: 1px solid var(--rule);
-      border-radius: 6px; padding: 2px 7px;
-    }
-    .tools { color: var(--quiet); font-size: 14px; margin: 0 0 18px; }
-    .tools code { color: var(--ink); font: 13px 'IBM Plex Mono', monospace; }
-    footer { margin-top: 88px; padding-top: 24px; border-top: 1px solid var(--rule); color: var(--quiet); font-size: 13.5px; }
-    footer a { color: var(--quiet); }
-    a { color: var(--accent); }
     @media (prefers-reduced-motion: reduce) {
-      * { transition: none !important; }
-      button:active { transform: none; }
+      html { scroll-behavior: auto; }
+      *, *::before { animation: none !important; transition: none !important; }
+      .js .rise { opacity: 1; transform: none; }
     }
-    @media (prefers-reduced-transparency: reduce) {
-      nav { background: var(--bg); backdrop-filter: none; }
-    }
-    @media (max-width: 640px) {
-      header { padding: 56px 0 40px; }
-      .faults { flex-direction: column; align-items: flex-start; }
-    }
+    @media (prefers-reduced-transparency: reduce) { .glass { background: #101927; } .glass, button, .btn { -webkit-backdrop-filter: none; backdrop-filter: none; } }
+    @media (prefers-contrast: more) { :root { --mut: var(--soft); --hair: var(--hair2); } .glass { background: #0d1522; } }
   </style>
 </head>
 <body>
-  <nav>
-    <span class="wordmark">Continuum<i>.</i></span>
-    <a href="#run">Try it</a>
-    <a href="#mcp">Connect Claude</a>
-    <a href="https://github.com/dominionochai/continuum" target="_blank" rel="noopener">GitHub</a>
-  </nav>
+<canvas id="field" aria-hidden="true"></canvas>
+<header class="top glass wrap">
+  <a class="logo" href="#top"><svg viewBox="0 0 30 24" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="M2 5H11L17 19" stroke="#EDC9AF"/><path pathLength="1" d="M15 19H28" stroke="#F2A93B"/></svg>Continuum</a>
+  <a class="link-nav" href="#app">In your app</a>
+  <a class="link-nav" href="#mcp">Claude</a>
+  <a href="https://github.com/dominionochai/continuum" target="_blank" rel="noopener">GitHub</a>
+  <a class="cta" href="#demo">Break it</a>
+</header>
 
-  <header>
-    <h1>The task that <em>survives</em>.</h1>
-    <p class="sub">Durable, resumable, multi-stage AI on top of Firebase AI Logic. The device says yes and
-    then fails; the network drops mid-task; the quota wall hits. Continuum routes around all three and
-    checkpoints every step.</p>
+<main class="wrap" id="top">
+  <div class="hero">
+    <h1><span class="head">The device fails halfway.</span><span class="tail">The task doesn’t.</span></h1>
+    <p class="lede">Continuum wraps Firebase AI Logic. It probes the on-device model before trusting it, saves every finished stage, and picks the device or the cloud for each attempt.</p>
+    <div class="actions"><a class="btn primary" href="#demo">Break the device</a><a class="btn" href="#app">Use it in your app</a></div>
+  </div>
+
+  <section class="demo glass" id="demo" aria-label="Live comparison">
+    <textarea id="task" spellcheck="false" aria-label="Task text"></textarea>
+    <div class="controls">
+      <div class="fault"><span>Device</span>
+        <select id="device" data-label="Device" aria-label="Device">
+          <option value="ok">Works</option>
+          <option value="throw" data-short="Lies, then fails">Says available, then fails</option>
+          <option value="hang">Hangs</option>
+          <option value="die-midstream">Dies mid-answer</option>
+        </select>
+      </div>
+      <div class="fault"><span>Cloud</span>
+        <select id="cloud" data-label="Cloud" aria-label="Cloud">
+          <option value="ok">Online</option>
+          <option value="offline">Offline</option>
+          <option value="429" data-short="429">Quota exceeded (429)</option>
+        </select>
+      </div>
+      <button class="primary" id="run" type="button">Run</button>
+    </div>
+    <div class="lanes">
+      <div class="result">
+        <h3>Firebase default</h3>
+        <svg class="chart" id="s-stock" data-cells="4" role="img" aria-label="Attempts made by the Firebase default call"></svg>
+        <pre class="answer quiet" id="stock-out" aria-live="polite"></pre>
+      </div>
+      <div class="result ours">
+        <h3>Continuum</h3>
+        <svg class="chart" id="s-cont" data-cells="4" role="img" aria-label="Attempts made by Continuum, stage by stage"></svg>
+        <pre class="answer quiet" id="cont-out" aria-live="polite"></pre>
+        <button id="resume" type="button" hidden>Resume</button>
+        <p id="status"></p>
+      </div>
+    </div>
+    <details><summary>Decision log</summary><pre id="trace"></pre></details>
     <p id="banner"></p>
-  </header>
+  </section>
 
-  <section id="run">
-    <h2>Run your own task</h2>
-    <p class="lede">Paste any task below. It runs twice: once the way <b>Firebase ships it</b> — a single
-    <code>PREFER_ON_DEVICE</code> call — and once through <b>Continuum</b>, the same job as three checkpointed
-    stages routed per attempt. Break things with the fault panel while it runs; both routes see exactly the
-    same conditions.</p>
-    <textarea id="task" spellcheck="false"></textarea>
-    <div class="faults">
-      <label for="device">Device AI
-        <select id="device">
-          <option value="ok">works</option>
-          <option value="throw">crashes on every call</option>
-          <option value="hang">hangs forever</option>
-          <option value="die-midstream">dies mid-answer</option>
-          <option value="lie">lies: says available, always fails</option>
-        </select>
-      </label>
-      <label for="cloud">Cloud
-        <select id="cloud">
-          <option value="ok">works</option>
-          <option value="offline">offline</option>
-          <option value="429">429 quota wall</option>
-        </select>
-      </label>
+  <section class="doc split rise" id="app">
+    <div class="intro">
+      <h2>In your app</h2>
+      <p>Pass in the <code>ai</code> instance you already have and write your calls as stages. Requires <code>@firebase/ai</code> 2.16 or later.</p>
     </div>
-    <div class="actions">
-      <button id="run-stock">Firebase default</button>
-      <button id="run-cont" class="primary">Continuum</button>
-    </div>
-    <p id="status"></p>
-    <div class="card">
-      <h3>Firebase default <span class="hint">one shot, no fallback once the device accepts</span></h3>
-      <pre id="stock-out" class="bad"></pre>
-    </div>
-    <div class="card">
-      <h3>Continuum <span class="hint">checkpointed stages, routed per attempt</span></h3>
-      <pre id="cont-out"></pre>
-    </div>
-    <div class="card">
-      <h3>What Continuum decided <span class="hint">from its own log, never a guess</span></h3>
-      <pre id="trace" class="trace"></pre>
+    <div style="min-width:0">
+      <div class="code glass"><pre id="code-install">npm install firebase github:dominionochai/continuum</pre><button type="button" data-copy="code-install">Copy</button></div>
+      <div class="code long glass"><pre id="code-app"><span class="k">import</span> { runner, idbStore, health, quota, policy, observe } <span class="k">from</span> <span class="s">'continuum'</span>;
+<span class="k">import</span> { firebaseGenerate } <span class="k">from</span> <span class="s">'continuum/firebase'</span>;
+
+<span class="k">const</span> gen = firebaseGenerate(ai); <span class="c">// the ai from your getAI(...)</span>
+<span class="k">const</span> h = health(window.LanguageModel), q = quota();
+
+<span class="k">const</span> tasks = runner(idbStore(), [
+  [<span class="s">'extract'</span>,   c => gen(c.source, <span class="s">`Extract the key facts: ${c.input}`</span>)],
+  [<span class="s">'summarize'</span>, c => gen.stream(c.source, <span class="s">`Summarize: ${c.done.extract.text}`</span>,
+                                { saved: c.saved, save: c.save })],
+  [<span class="s">'polish'</span>,    c => gen(c.source, <span class="s">`Polish: ${c.done.summarize.text}`</span>),
+                { needs: <span class="s">'cloud'</span> }],
+], { route: policy(h, { quota: q }), ...observe(h, q) });
+
+<span class="k">await</span> tasks.resumeAll();         <span class="c">// finish what a reload interrupted</span>
+<span class="k">await</span> tasks.run(<span class="s">'doc-42'</span>, text); <span class="c">// start a task, or resume it</span></pre><button type="button" data-copy="code-app">Copy</button></div>
     </div>
   </section>
 
-  <section id="mcp">
-    <h2>Connect Continuum to Claude</h2>
-    <p class="lede">Continuum ships an <b>MCP server</b> — the same library this page runs, driven over the
-    Model Context Protocol. Point Claude (or Cursor, or any MCP client) at it and drive multi-stage tasks,
-    break the device mid-run, go offline, trip the quota wall, resume, and read the log.</p>
-    <ol class="connect">
-      <li>Clone the repo, then <code>npm install</code></li>
-      <li>Start the server: <code>npm run mcp</code></li>
-      <li>Add it to your MCP client:</li>
-    </ol>
-    <pre class="cfg" id="cfg">{
+  <section class="rise" aria-label="What happens on its own">
+    <ul class="behaviours glass rise">
+      <li><b>Probe first</b><svg viewBox="0 0 220 56" aria-hidden="true"><path class="a" pathLength="1" d="M4 16H70" style="--d:0s"/><path class="x" d="M72 9l14 14m0-14l-14 14"/><path class="b" pathLength="1" d="M86 16C108 16 108 42 132 42H214" style="--d:0.5s"/></svg><p>A small real inference decides whether the device is usable. A failure that recurs is distrusted for longer each time.</p></li>
+      <li><b>Checkpoints</b><svg viewBox="0 0 220 56" aria-hidden="true"><path class="a" pathLength="1" d="M4 28H60" style="--d:0s"/><path class="a" pathLength="1" d="M80 28H136" style="--d:0.5s"/><path class="b" pathLength="1" d="M156 28H212" style="--d:1s"/><path class="t" d="M70 12v32M146 12v32"/></svg><p>Finished stages are not re-run once saved. A crash just before the save runs that stage again.</p></li>
+      <li><b>Mid-answer failover</b><svg viewBox="0 0 220 56" aria-hidden="true"><path class="a" pathLength="1" d="M4 16H110" style="--d:0s"/><path class="x" style="--d:.2s" d="M112 9l14 14m0-14l-14 14"/><path class="b" pathLength="1" d="M110 16C132 16 130 42 154 42H214" style="--d:0.7s"/></svg><p>If a stream dies, the next attempt is shown the saved text and asked to continue it.</p></li>
+      <li><b>Offline</b><svg viewBox="0 0 220 56" aria-hidden="true"><path class="a" pathLength="1" d="M4 28H70" style="--d:0s"/><path class="t" stroke-dasharray="1 10" d="M82 28H142"/><path class="b" pathLength="1" d="M154 28H214" style="--d:1.3s"/></svg><p>A cloud-only stage waits for the network and finishes on its own when it returns, while the page is open.</p></li>
+      <li><b>Quota wall</b><svg viewBox="0 0 220 56" aria-hidden="true"><path class="b" pathLength="1" d="M4 40H80" style="--d:0s"/><path class="x" d="M92 16v32"/><path class="a" pathLength="1" d="M80 40C112 40 100 14 132 14H214" style="--d:0.6s"/></svg><p>On a 429 the cloud is skipped for at least the server’s retry hint. If nothing else can run, the task stops and can be resumed.</p></li>
+    </ul>
+    <div class="hatch glass"><b>Remove Continuum and you are on stock Firebase.</b><span>It calls your <code>ai</code> instance and does not fork the SDK. <code>format(log)</code> shows every attempt it made.</span></div>
+  </section>
+
+  <section class="doc split rise" id="mcp">
+    <div class="intro">
+      <h2>From Claude</h2>
+      <p>An MCP server runs the library against a simulated device and cloud, and says so in its responses.</p>
+      <p>Tools: <code>run_task</code> <code>task_status</code> <code>resume</code> <code>read_log</code> <code>break_device</code> <code>fix_device</code> <code>set_network</code> <code>set_cloud_quota</code></p>
+    </div>
+    <div style="min-width:0">
+      <div class="code long glass"><pre id="code-mcp">git clone https://github.com/dominionochai/continuum
+cd continuum
+npm install
+npm run build</pre><button type="button" data-copy="code-mcp">Copy</button></div>
+      <div class="code long glass"><pre id="cfg">{
   "mcpServers": {
     "continuum": {
-      "command": "npm",
-      "args": ["run", "mcp"],
-      "cwd": "/path/to/continuum"
+      "command": "node",
+      "args": ["/path/to/continuum/mcp/server.mjs"]
     }
   }
-}</pre>
-    <button class="copy" id="copy-cfg">Copy config</button>
-    <p class="tools">Tools: <code>run_task</code>, <code>task_status</code>, <code>resume</code>,
-    <code>read_log</code>, <code>break_device</code>, <code>fix_device</code>, <code>set_network</code>,
-    <code>set_cloud_quota</code>.</p>
-    <p class="lede" style="color:var(--quiet); font-size:14.5px;">Honest note: the checkpointing, health
-    memory and routing are the real library code. The on-device model and the cloud are simulated stand-ins
-    on your machine, and the server says so in every response.</p>
+}</pre><button type="button" data-copy="cfg">Copy</button></div>
+    </div>
   </section>
 
-  <footer>
-    <a href="https://github.com/dominionochai/continuum" target="_blank" rel="noopener">github.com/dominionochai/continuum</a>
-    · Apache-2.0 · Built on Firebase AI Logic. Simulated faults are injected below the SDK, so stock Firebase
-    and Continuum always see the same failure.
-  </footer>
+  <footer><a href="https://github.com/dominionochai/continuum" target="_blank" rel="noopener">github.com/dominionochai/continuum</a> · Apache-2.0 · Built on Firebase AI Logic. Faults are injected below the SDK, so both sides see the same failure.</footer>
+</main>
 <script>window.__CONTINUUM_SIM_DEFAULT__ = true;</script>
-<script type="module" src="./main.ts"></script>
+<script type="module" src="./page.ts"></script>
 </body>
 </html>

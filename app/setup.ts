@@ -16,7 +16,7 @@ export const cloudSimulated = !hasConfig;
 export const simulated = deviceSimulated || cloudSimulated;
 
 export const banner = deviceSimulated && cloudSimulated
-  ? 'SIMULATED — fake on-device model and stubbed cloud. The orchestration is the real library.'
+  ? 'SIMULATED. The on-device model and the cloud are stand-ins. The orchestration is the real library.'
   : deviceSimulated ? 'Device simulated. Cloud calls are real.'
   : cloudSimulated ? "No on-device model in this browser: everything runs on the cloud (Firebase AI Logic)."
   : "Using Chrome's built-in model when this device has one, with the cloud as backup.";
@@ -75,5 +75,6 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
 };
 
 export const gen = firebaseGenerate(ai, { deviceTimeoutMs: 20_000 });
-export const h = health((window as any).LanguageModel, { ...(cfg.ttlMs ? { ttl: cfg.ttlMs } : {}), probe: () => gen('device', 'Reply with: ok', { timeoutMs: 5000 }), download: firebaseWarm(ai) });
-export const q = quota({ ...(cfg.baseMs ? { base: cfg.baseMs } : {}), ...(cfg.capMs ? { cap: cfg.capMs } : {}) });
+/** Factories, so the demo can forget what it learned when you change a fault. */
+export const makeHealth = () => health((window as any).LanguageModel, { ...(cfg.ttlMs ? { ttl: cfg.ttlMs } : {}), probe: () => gen('device', 'Reply with: ok', { timeoutMs: 5000 }), download: firebaseWarm(ai) });
+export const makeQuota = () => quota({ ...(cfg.baseMs ? { base: cfg.baseMs } : {}), ...(cfg.capMs ? { cap: cfg.capMs } : {}) });
