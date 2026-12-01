@@ -29,6 +29,8 @@ cloudSel.onchange = () => {
 
 /** Only the latest run may write to the screen: a parked older run can finish at any time. */
 let current = 0;
+/** True while the run on screen is waiting for the network: it will finish by itself. */
+export let parked = false;
 
 /* Firebase default: one call with PREFER_ON_DEVICE. It streams when the fault is a mid-answer death,
    because a non-streaming call would never meet that fault. */
@@ -77,7 +79,7 @@ const stages = [
   ['polish', (c: any) => gen(c.source, `Polish the wording: ${c.done.summarize.text}`), { needs: 'cloud' as const }],
 ];
 
-const render = (task: Task, state: 'running' | 'done' | 'blocked') => {
+const render = (task: Task, state: 'running' | 'done' | 'blocked', windowOpen = false) => {
   const { log } = task;
   const done = Object.fromEntries(log.flatMap(e => (e.k === 'done' ? [[e.stage, e.out as any]] : [])));
   const saved = `${Object.keys(done).length} of ${stages.length} stages saved.`;
@@ -92,12 +94,13 @@ const render = (task: Task, state: 'running' | 'done' | 'blocked') => {
   if (last?.k === 'wait') segs.push({ src: 'cloud', state: 'waiting', label: last.stage, note: 'waiting' });
   chart($('s-cont'), segs);
 
+  parked = state === 'running' && last?.k === 'wait';
   if (state === 'done') {
     const note = done.summarize?.continued ? ' (the device stream died; the cloud continued from the saved text)' : '';
     out('cont-out', `OK via ${done.polish.via}${note}\n${done.polish.text}`, 'ok');
   } else if (state === 'blocked') {
     const fail = log.filter(e => e.k === 'fail').at(-1);
-    out('cont-out', `Blocked${fail ? ` at ${fail.stage}: ${fail.kind} error on the ${fail.source}` : ': no usable source'}.\n${saved} Fix the fault, then press Resume.`, 'bad');
+    out('cont-out', `Blocked${fail ? ` at ${fail.stage}: ${fail.kind} error on the ${fail.source}` : `: no usable source${windowOpen ? ' (the quota window is still open)' : ''}`}.\n${saved} Fix the fault, then press Resume.`, 'bad');
   } else if (last?.k === 'wait') {
     out('cont-out', `Waiting for the network at ${last.stage}. ${saved}\nSet Cloud to “Online” and it finishes without another click.`, 'quiet');
   } else {
@@ -111,9 +114,10 @@ const contRun = async (n: number, id: string) => {
   const tasks = runner(store, stages as any, { route: policy(health, { quota, online: net.online }), network: net, ...observe(health, quota) });
   ($('resume') as HTMLButtonElement).hidden = true;
   const show = async (state: 'running' | 'done' | 'blocked') => {
-    const task = await store.get(id);
+    // A run blocked before its first attempt has nothing stored yet.
+    const task = (await store.get(id)) ?? (state === 'running' ? undefined : { id, input: value('task'), log: [] });
     if (!task || n !== current) return;
-    render(task, state);
+    render(task, state, quota.exhausted());
     const d = health.state();
     $('status').textContent = `Device: ${d.status} (${d.why}). Cloud quota: ${quota.exhausted() ? 'window open' : 'ok'}.`;
   };
@@ -136,6 +140,8 @@ const contRun = async (n: number, id: string) => {
 
 export const run = async () => {
   const n = ++current;
+  parked = false;
+  ($('resume') as HTMLButtonElement).hidden = true;
   out('cont-out', 'Running…', 'quiet');
   out('trace', '', 'quiet');
   $('status').textContent = '';
